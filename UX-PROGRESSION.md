@@ -55,4 +55,4 @@ Dans la simulation, un bon joueur ne perd jamais ; un débutant (20 % de notes m
 
 Tout est dans `dist/core.mjs` : `PRICE_GROWTH` (6.8, prix sur Terre), `ALIEN_PRICE_GROWTH` (3.9, planète alien), `TAKINGS_GROWTH` (3.4, recettes), `ENTRY` (0.5, part du prix payée pour agrandir) et `DIFFICULTY` (multiplie tous les prix). Les maîtres sont dans `dist/masters.mjs`, la fatigue dans `dist/duel-core.mjs`. Après un changement, relancer `node simulate-progression.mjs` pour voir les nouveaux temps.
 
-Améliorations : Poings 3 pièces, Lecture du rythme 12, Furie 24 ; leur prix augmente à chaque achat. Ces résultats ne mesurent ni la rétention ni le plaisir : ils servent à éviter les murs et les trous dans la progression.
+Améliorations : Poings 3 pièces, Gains 12 (+0,01 pièce par frappe et par note de duel, par niveau), Furie 24 ; leur prix augmente à chaque achat. Ces résultats ne mesurent ni la rétention ni le plaisir : ils servent à éviter les murs et les trous dans la progression.

@@ -3,7 +3,7 @@ import { MASTERS } from './masters.mjs';
 export const SAVE_KEY = 'pulsebound-save-v1';
 export const UPGRADE_INFO = {
   power: { base: 3, growth: 1.28, max: 100 },
-  focus: { base: 12, growth: 1.75, max: 8 },
+  focus: { base: 12, growth: 1.75, max: 8 },// « Gains » : each level adds the base strike pay again
   fury: { base: 24, growth: 1.5, max: 20 }
 };
 /*
@@ -216,6 +216,8 @@ export function enemyReward(stage) { return (5 + Math.min(stage-1,95)) * (stage%
 export function finisherReady(s){return s.hp<=enemyHealth(s.stage)*.3;}
 export function legacyMultiplier(s){return 1+(s.seals||0)*.2;}
 export function attackPower(s) { return (8 + s.upgrades.power * 4)*legacyMultiplier(s)*(1+.15*boon(s,'power')); }
+/** Coins paid by one strike or one duel note: 0.01, plus 0.01 per level of Gains. */
+export const strikeCoins = s => .01 * (1 + (s.upgrades?.focus || 0));
 export function upgradeCost(s, key) {
   const spec = UPGRADE_INFO[key];if(!spec)return Infinity;
   return s.upgrades[key] >= spec.max ? Infinity : Math.ceil(100 * spec.base * Math.pow(spec.growth, s.upgrades[key])) / 100;

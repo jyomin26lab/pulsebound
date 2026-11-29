@@ -157,6 +157,10 @@ body.in-session #mobile-strike .strike-key {
   font-size: clamp(16px,2vw,27px); text-align: left;
 }
 #arena:has(#moment-card.show) .combat-feedback { visibility: hidden; }
+/* Announcements sit just under the HUD on a light veil, so Nova stays visible; the shadow keeps the text readable. */
+#battle-card #moment-card { top: 12%; background: rgb(0 0 0 / .35); }
+#battle-card #moment-card :is(strong,small) { text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+@media (max-width: 700px) { #battle-card #moment-card { top: 8%; } }
 @keyframes hud-judgment { 0%,72% { opacity: 1; } 100% { opacity: 0; } }
 #battle-card #arena .combat-feedback.show { animation: hud-judgment .65s ease-out both; }
 #arena .combat-feedback.perfect { border-left: 4px solid var(--timing); }

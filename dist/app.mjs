@@ -2,7 +2,7 @@ import { diagonalLane } from './diagonal-lane.mjs';
 import { createParallax } from './parallax.mjs';
 import { judgePlayable } from './input-timing.mjs';
 import { DeviceCalibration } from './device-calibration.mjs';
-import { SAVE_KEY, freshState, restoreState, enemyHealth, enemyReward, attackPower, upgradeCost, buyUpgrade, damageEnemy, hitDamage, addCoins, ACHIEVEMENTS, VENUES, MAX_VENUE, venueOf, students, comfort, fullyEquipped, masterOf, masterBeaten, canChallenge, forceLevel, masterEdge, critChance, settleMaster, buyItem, expandCost, canExpand, expand, sessionPayout, canJump, dimensionJump, canTransmit, rival, dojoTier, currentGoal, claimAchievements, prestige, prestigeGain, legacyMultiplier, songGrade, recordGrade, dailyChallenge, challengeMet, completeChallenge, dailyStreak, BOONS, boon, boonChoices, applyBoon, finisherReady, PERKS, perk, perkCost, buyPerk, sealsAvailable, recruitPlan, recruit, autoUnlocked, GRADE_TAKINGS } from './core.mjs';
+import { SAVE_KEY, freshState, restoreState, enemyHealth, enemyReward, attackPower, upgradeCost, buyUpgrade, damageEnemy, hitDamage, addCoins, ACHIEVEMENTS, VENUES, MAX_VENUE, venueOf, students, comfort, fullyEquipped, masterOf, masterBeaten, canChallenge, forceLevel, masterEdge, critChance, settleMaster, buyItem, expandCost, canExpand, expand, sessionPayout, canJump, dimensionJump, canTransmit, rival, dojoTier, currentGoal, claimAchievements, prestige, prestigeGain, legacyMultiplier, songGrade, recordGrade, dailyChallenge, challengeMet, completeChallenge, dailyStreak, BOONS, boon, boonChoices, applyBoon, finisherReady, PERKS, perk, perkCost, buyPerk, sealsAvailable, recruitPlan, recruit, autoUnlocked, GRADE_TAKINGS, strikeCoins } from './core.mjs';
 import { FlowMeter } from './flow.mjs';
 import { MusicLibrary } from './music-library.mjs';
 import { freestyleInterval, IMPACT_STYLES } from './audio-sfx.mjs';
@@ -95,7 +95,7 @@ function resetCombo(){
   const clock=audio.audibleTime()-settings.latency/1000,nearest=rhythm.nearest(clock);
   autoStriker.reset(rhythm,clock);
   lastExpired=rhythm.lowerBound(clock)-1;
-  if(nearest&&clock<=nearest.time+rhythm.windows(nearest,state.upgrades.focus).good)lastExpired=nearest.index-1;
+  if(nearest&&clock<=nearest.time+rhythm.windows(nearest).good)lastExpired=nearest.index-1;
 }
 function transportLabel(){return autoEnabled?(audio.playing?'FRAPPE AUTO · SYNCHRO':'FRAPPE AUTO EN PAUSE'):settings.rhythmMode==='freestyle'?'FRAPPE LIBRE':audio.playing?'RYTHME':'EN PAUSE';}
 function syncTransport(){
@@ -152,7 +152,7 @@ $('#duel').addEventListener('close',()=>{
 });
 // Every note hit pays like a strike; a victory is worth one session, multiplied by its grade. A master beaten opens the way.
 function payDuel({victory,grade,hits}){
-  const coins=hits*.01+(victory?sessionPayout(state,grade):0),toBeat=fighting>state.masters,opened=settleMaster(state,fighting,victory);
+  const coins=hits*strikeCoins(state)+(victory?sessionPayout(state,grade):0),toBeat=fighting>state.masters,opened=settleMaster(state,fighting,victory);
   addCoins(state,coins);if(opened)foe=null;award();save();updateUI();
   return {coins:'+'+format(coins)+(coins<2?' pièce':' pièces'),...(opened?{note:'La voie est libre : '+VENUES[state.venue].name+', '+format(expandCost(state))+' pièces.',onward:'VOIR LE DOJO'}
     :toBeat?{note:'Il se fatigue : à la revanche, −'+state.tired*10+' % de vie et des coups plus faibles.',again:'REVANCHE'}:{})};
@@ -439,7 +439,7 @@ function updateUI(){
   $('#legacy-requirement').textContent=state.venue<2?'Achète d’abord une salle.':!canTransmit(state)?'Trop célèbre pour transmettre : vise le saut de dimension.':gain>0?'Prêt à transmettre.':format(state.runCoins)+' / 12 000';
   if($('#stats-dialog').open)updateStats();
 }
-const upgradeEffect=key=>key==='power'?'+'+format(4*legacyMultiplier(state)*(1+.15*boon(state,'power')))+' dégâts':key==='focus'?'Parfait +6 ms':'+2,5 % critique';
+const upgradeEffect=key=>key==='power'?'+'+format(4*legacyMultiplier(state)*(1+.15*boon(state,'power')))+' dégâts':key==='focus'?'+'+format(.01)+' pièce / frappe':'+2,5 % critique';
 function updateStats(){
   const stats=[[state.highestStage,'Meilleure série'],[state.kills,'Sacs brisés'],[state.bestCombo,'Meilleur combo'],[state.hits?Math.round(state.perfects/state.hits*100)+' %':'—','Frappes parfaites'],[state.flows,'Flows déclenchés'],[state.totalCoins,'Éclats gagnés']];
   $('#stats-grid').innerHTML=stats.map(([value,label])=>'<div class="stat-cell"><strong>'+(typeof value==='number'?format(value):value)+'</strong><span>'+label+'</span></div>').join('');
@@ -551,7 +551,7 @@ async function act(inputTimestamp=performance.now(),automaticEvent=null){
   const free=settings.rhythmMode==='freestyle'&&!automated;let judgment,interval;
   if(free){interval=freestyleInterval(audio.time(),lastFreeHit);lastFreeHit=audio.time();judgment={grade:'good',error:0};}
   else{
-    judgment=automated?{event:automaticEvent,index:automaticEvent.index,error:0,grade:'good'}:judgePlayable(rhythm,audio.audibleTime(inputTimestamp)-settings.latency/1000,state.upgrades.focus,lastExpired,resolved);
+    judgment=automated?{event:automaticEvent,index:automaticEvent.index,error:0,grade:'good'}:judgePlayable(rhythm,audio.audibleTime(inputTimestamp)-settings.latency/1000,0,lastExpired,resolved);
     if(!judgment||judgment.index<=lastExpired||resolved.has(judgment.index))return;
     if(judgment.grade==='miss'){
       $('#timing-text').textContent=judgment.error<0?'TROP TÔT':'TROP TARD';
@@ -570,7 +570,7 @@ async function act(inputTimestamp=performance.now(),automaticEvent=null){
     combo++;if(!automated){state.bestCombo=Math.max(combo,state.bestCombo);song.combo=Math.max(song.combo,combo);}if(judgment.grade==='perfect')state.perfects++;
     perfectRun=judgment.grade==='perfect'&&!automated?perfectRun+1:0;
     const hit=hitDamage(state,judgment.grade,combo),damage=Math.max(1,Math.round(hit.damage*weight*(boost?2.5:1)));
-    const coinsEarned=0.01;addCoins(state,coinsEarned);
+    const coinsEarned=strikeCoins(state);addCoins(state,coinsEarned);
     const grace=!free&&!automated&&judgment.grade==='perfect'&&finisherReady(state),count=dealDamage(damage,grace),graceKill=grace&&count>0;flow.hit(judgment.grade,interval);
     const technique=techniqueFor(judgment.event?.index??state.hits-1,armedTechnique);armedTechnique=null;
     const move=learnedMove(technique,combo,state.highestStage,judgment.event?.index??state.hits-1);
@@ -862,7 +862,7 @@ function drawNotes(time){
   const button=$('#strike-button'),ring=button.querySelector('.target-ring'),event=rhythm.playable(clock,lastExpired,resolved);
   const currentTechnique=techniqueFor(event?.index??0,armedTechnique);if(button.dataset.currentMove!==currentTechnique){button.dataset.currentMove=currentTechnique;button.querySelector('img').src=TECHNIQUES[currentTechnique].icon;}
   const delay=event ? event.time-clock : Infinity;
-  const perfect=event && Math.abs(delay)<=rhythm.windows(event,state.upgrades.focus).perfect;
+  const perfect=event && Math.abs(delay)<=rhythm.windows(event).perfect;
   button.classList.toggle('target-active',delay<=.55);button.classList.toggle('holding',Boolean(holding));
   button.classList.toggle('target-due',Boolean(perfect));
   $('#mobile-strike').classList.toggle('target-due',Boolean(perfect));
@@ -901,7 +901,7 @@ function frame(now){
     if(audio.playing)tickHold(clock,now);
     if(audio.playing&&!sessionMenuOpen&&!shopOpen&&!$$('dialog[open]').length&&settings.rhythmMode==='tempo'){
       let expired;
-      while((expired=rhythm.event(lastExpired+1))&&clock>expired.time+rhythm.windows(expired,state.upgrades.focus).good){
+      while((expired=rhythm.event(lastExpired+1))&&clock>expired.time+rhythm.windows(expired).good){
         if(!resolved.has(expired.index)){song.missed++;judgeFlash('miss');if(combo>0){breakCombo();$('#timing-text').textContent='REPRENDS LE FLOW';}}
         resolved.delete(expired.index-4);lastExpired++;
       }

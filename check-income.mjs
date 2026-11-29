@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {freshState,restoreState,VENUES,MAX_VENUE,venueOf,students,comfort,fullyEquipped,masterOf,masterBeaten,canChallenge,settleMaster,masterEdge,forceLevel,MAX_TIRED,currentGoal,buyItem,recruitPlan,recruit,expandCost,canExpand,expand,sessionPayout,canJump,dimensionJump,canTransmit,autoUnlocked,prestigeGain,prestige,damageEnemy,enemyHealth,addCoins} from './dist/core.mjs';
+import {freshState,restoreState,VENUES,MAX_VENUE,venueOf,students,comfort,fullyEquipped,strikeCoins,masterOf,masterBeaten,canChallenge,settleMaster,masterEdge,forceLevel,MAX_TIRED,currentGoal,buyItem,recruitPlan,recruit,expandCost,canExpand,expand,sessionPayout,canJump,dimensionJump,canTransmit,autoUnlocked,prestigeGain,prestige,damageEnemy,enemyHealth,addCoins} from './dist/core.mjs';
 // The ladder: 17 venues, each pricier than the last, equipment always cheaper as a whole than the next venue is out of reach.
 assert.equal(VENUES.length,17);assert.equal(MAX_VENUE,17);assert.equal(VENUES[0].name,'La Rue');assert.equal(VENUES[9].name,'Rue alien');
 for(let i=1;i<VENUES.length;i++)assert.ok(VENUES[i].price>VENUES[i-1].price,'Chaque dojo coûte plus cher que le précédent');
@@ -46,6 +46,8 @@ assert.equal(saved.venue,2);assert.deepEqual(saved.items,['mats']);assert.equal(
 const bad=restoreState({version:1,venue:99,items:'x',fans:-5,dimension:1.5});assert.equal(bad.venue,17);assert.deepEqual(bad.items,[]);assert.equal(bad.fans,0);assert.equal(bad.dimension,0);
 // Saves from before the masters keep every door already opened; nonsense is filtered.
 for(const [raw,masters,tired] of [[{venue:4},3,0],[{venue:1,achievements:['room','gym','renown']},4,0],[{venue:1,achievements:['room']},1,0],[{venue:2,dimension:1},16,0],[{venue:3,masters:1,tired:9},2,4],[{venue:3,masters:99,tired:-2},16,0],[{venue:6,masters:'x',tired:.5},5,0]]){const r=restoreState({version:1,...raw});assert.equal(r.masters,masters,JSON.stringify(raw));assert.equal(r.tired,tired);}
+// Gains: each level pays one more cent per strike.
+assert.equal(strikeCoins(freshState()),.01);assert.ok(Math.abs(strikeCoins({upgrades:{focus:3}})-.04)<1e-12);
 addCoins(d,NaN);assert.ok(Number.isFinite(d.coins));
 // First student in the street: the very first purchase (3 coins) brings one, who pays from the first song on.
 {const r=freshState();assert.equal(recruitPlan(r).cost,3);assert.equal(recruitPlan(r).students,1);r.coins=2.99;assert.equal(recruit(r),false);assert.deepEqual(r.items,[]);
