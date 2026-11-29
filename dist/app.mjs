@@ -1,6 +1,8 @@
+import { diagonalLane } from './diagonal-lane.mjs';
+import { createParallax } from './parallax.mjs';
 import { judgePlayable } from './input-timing.mjs';
 import { DeviceCalibration } from './device-calibration.mjs';
-import { SAVE_KEY, freshState, restoreState, enemyHealth, enemyReward, attackPower, upgradeCost, buyUpgrade, damageEnemy, hitDamage, addCoins, ACHIEVEMENTS, VENUES, MAX_VENUE, venueOf, students, comfort, fullyEquipped, buyItem, expandCost, canExpand, expand, sessionPayout, canJump, dimensionJump, canTransmit, rival, dojoTier, currentGoal, claimAchievements, prestige, prestigeGain, legacyMultiplier, songGrade, recordGrade, dailyChallenge, challengeMet, completeChallenge, dailyStreak, BOONS, boon, boonChoices, applyBoon, finisherReady, PERKS, perk, perkCost, buyPerk, sealsAvailable, recruitPlan, recruit, autoUnlocked, GRADE_TAKINGS } from './core.mjs';
+import { SAVE_KEY, freshState, restoreState, enemyHealth, enemyReward, attackPower, upgradeCost, buyUpgrade, damageEnemy, hitDamage, addCoins, ACHIEVEMENTS, VENUES, MAX_VENUE, venueOf, students, comfort, fullyEquipped, masterOf, masterBeaten, canChallenge, forceLevel, masterEdge, critChance, settleMaster, buyItem, expandCost, canExpand, expand, sessionPayout, canJump, dimensionJump, canTransmit, rival, dojoTier, currentGoal, claimAchievements, prestige, prestigeGain, legacyMultiplier, songGrade, recordGrade, dailyChallenge, challengeMet, completeChallenge, dailyStreak, BOONS, boon, boonChoices, applyBoon, finisherReady, PERKS, perk, perkCost, buyPerk, sealsAvailable, recruitPlan, recruit, autoUnlocked, GRADE_TAKINGS } from './core.mjs';
 import { FlowMeter } from './flow.mjs';
 import { MusicLibrary } from './music-library.mjs';
 import { freestyleInterval, IMPACT_STYLES } from './audio-sfx.mjs';
@@ -14,6 +16,7 @@ import { decodeMusicFile, decodeAudioBlob } from './audio-import.mjs';
 import { AutoStriker, TECHNIQUES, STYLE_MOVES, FORMS, learnedMove, techniqueFor, beatPosition } from './combat-controls.mjs';
 import {SyncCoach} from './sync-coach.mjs';
 import { createDuel } from './duel.mjs';
+import { MASTERS } from './masters.mjs';
 const $=selector=>document.querySelector(selector);
 const $$=selector=>[...document.querySelectorAll(selector)];
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
@@ -57,20 +60,22 @@ const resolved=new Set();
 const queueNodes=new Map();
 const audio=new Soundtrack(handleTransport);
 audio.impactStyle=settings.impactStyle;audio.select(settings.trackId);audio.setVolume(settings.volume/100);audio.metronome=settings.metronome;audio.sfx=settings.sfx;audio.setSfxVolume(settings.sfxVolume/100);
+const viewpoint=createParallax();
 const scene=new DojoScene($('#fight-canvas'));scene.intense=settings.intense;document.body.classList.toggle('calm-fx',!settings.intense);
 const fxLayer=document.body.appendChild(Object.assign(document.createElement('div'),{className:'fx-layer'}));fxLayer.setAttribute('aria-hidden','true');
 let duel=null;// built on the first fight
+let foe=null,fighting=0;// levels: the opponent picked in the menu (null: the one to beat) and the one being fought; 0 is the Shadow
 let rhythm=demoMap(audio.trackId,audio.bpm,audio.offset,settings.rhythmMode);
 function rebuildRhythm(){
   const track=library.current;
   if(track){const chart=createSongChart(track,{density:settings.density});rhythm=chart.rhythm;audio.setTempo(chart.config.bpm,chart.config.offset);audio.setBeatMode('detected');audio.setBeatMap({beats:chart.beats},chart.config.offset);}
   else{audio.setBeatMode('tempo');rhythm=demoMap('silent',audio.bpm,audio.offset,'tempo');}
-  const free=settings.rhythmMode==='freestyle';$('#mobile-strike span').textContent=free?'Tape à ton rythme':'Quand la note rejoint le cercle';$('#rhythm-mode-label').textContent=free?'FREESTYLE':'RYTHME · '+({relaxed:'DÉTENTE',standard:'STANDARD',intense:'INTENSE'}[settings.density]);
+  const free=settings.rhythmMode==='freestyle';$('#rhythm-mode-label').textContent=free?'FREESTYLE':'RYTHME · '+({relaxed:'DÉTENTE',standard:'STANDARD',intense:'INTENSE'}[settings.density]);
   $$('[data-rhythm-mode]').forEach(button=>{const on=button.dataset.rhythmMode===settings.rhythmMode;button.setAttribute('aria-pressed',String(on));if(on)$('#mode-line').textContent=button.querySelector('small').textContent;});
   document.body.dataset.mode=settings.rhythmMode;const pose='./sprites/menu-'+(free?'dance':'nova')+'.webp';if($('#hero-nova').getAttribute('src')!==pose)$('#hero-nova').src=pose;
   $('#tempo-options').hidden=free;$('#strike-button').setAttribute('aria-label',free?'Frapper librement':'Frapper en rythme');document.body.classList.toggle('freestyle',free);
   $('#bag-hitbox').setAttribute('aria-label',free?'Frapper librement le sac':'Frapper le sac');$('#bag-hitbox').title=free?'Frappe libre · D / F / Espace':'Frapper en rythme · D / F / Espace';
-  $('.page-footer p').textContent=free?'D / F / Espace ou clique le sac quand tu veux.':'D / F / Espace · Frappe quand une note rejoint le grand repère. Note à traînée : garde la touche enfoncée.';
+
 }
 function toast(message){clearTimeout(toastTimeout);$('#toast').textContent=message;$('#toast').classList.add('visible');toastTimeout=setTimeout(()=>$('#toast').classList.remove('visible'),3600);}
 function save(){
@@ -92,7 +97,7 @@ function resetCombo(){
   lastExpired=rhythm.lowerBound(clock)-1;
   if(nearest&&clock<=nearest.time+rhythm.windows(nearest,state.upgrades.focus).good)lastExpired=nearest.index-1;
 }
-function transportLabel(){return autoEnabled?(audio.playing?'FRAPPE AUTO · SYNCHRO':'FRAPPE AUTO EN PAUSE'):settings.rhythmMode==='freestyle'?'FRAPPE LIBRE':audio.playing?'SUIS LA PULSATION':'À TON RYTHME';}
+function transportLabel(){return autoEnabled?(audio.playing?'FRAPPE AUTO · SYNCHRO':'FRAPPE AUTO EN PAUSE'):settings.rhythmMode==='freestyle'?'FRAPPE LIBRE':audio.playing?'RYTHME':'EN PAUSE';}
 function syncTransport(){
   document.body.classList.toggle('playing',audio.playing);
   const button=$('#play-button');button.classList.toggle('playing',audio.playing);
@@ -105,7 +110,7 @@ function syncTransport(){
 }
 async function play(){
   if(transportBusy||audio.playing&&!sessionMenuOpen||!libraryLoaded||importing||trackLoading)return;
-  if(sessionMenuOpen&&settings.rhythmMode==='duel')return openDuel();
+  if(sessionMenuOpen&&settings.rhythmMode==='duel')return openDuel(currentFoe());
   transportBusy=true;
   const fromMenu=sessionMenuOpen;
   if(fromMenu)audio.pause();
@@ -131,22 +136,59 @@ async function play(){
   }catch(error){const message=error.message||'Lecture audio indisponible. Essaie de relancer le morceau.';$('#session-error').textContent=message;$('#session-error').hidden=false;toast(message);}finally{transportBusy=false;updateUI();}
 }
 // The duel covers the menu with a dialog, so the session under it stays still.
-async function openDuel(){
+async function openDuel(level=0){
   transportBusy=true;audio.pause();$('#session-error').hidden=true;updateUI();
   try{
     if(!library.current)throw Error('Choisis un morceau pour le duel.');
     await audio.init();await ensureTrack();
-    duel??=createDuel({root:$('#duel'),audio,settings,venueArt:()=>venueOf(state).art,reward:payDuel});
-    await duel.open(library.current,!settings.duelSeen);settings.duelSeen=true;save();
+    duel??=createDuel({viewpoint,root:$('#duel'),audio,settings,venueArt:()=>(VENUES[fighting-1]||venueOf(state)).art,reward:payDuel});
+    fighting=level;await duel.open(library.current,!settings.duelSeen,level?opponent(MASTERS[level-1]):undefined);settings.duelSeen=true;save();
   }catch(error){$('#session-error').textContent=error.message;$('#session-error').hidden=false;}
   finally{transportBusy=false;updateUI();}
 }
-$('#duel').addEventListener('close',()=>$('#start-button').focus({preventScroll:true}));
-// Every note hit pays like a strike; a victory is worth one session, multiplied by its grade.
+$('#duel').addEventListener('close',()=>{
+  if($('#duel').returnValue!=='onward'){$('#start-button').focus({preventScroll:true});return;}
+  openDojo();const next=$('#venue-expand');(next.disabled?$('#goal-card'):next).focus();
+});
+// Every note hit pays like a strike; a victory is worth one session, multiplied by its grade. A master beaten opens the way.
 function payDuel({victory,grade,hits}){
-  const coins=hits*.01+(victory?sessionPayout(state,grade):0);addCoins(state,coins);award();save();updateUI();
-  return '+'+coinGain.format(coins)+(coins<2?' pièce':' pièces');
+  const coins=hits*.01+(victory?sessionPayout(state,grade):0),toBeat=fighting>state.masters,opened=settleMaster(state,fighting,victory);
+  addCoins(state,coins);if(opened)foe=null;award();save();updateUI();
+  return {coins:'+'+format(coins)+(coins<2?' pièce':' pièces'),...(opened?{note:'La voie est libre : '+VENUES[state.venue].name+', '+format(expandCost(state))+' pièces.',onward:'VOIR LE DOJO'}
+    :toBeat?{note:'Il se fatigue : à la revanche, −'+state.tired*10+' % de vie et des coups plus faibles.',again:'REVANCHE'}:{})};
 }
+// The opponents offered in Duel: the Shadow, the masters already beaten, and the one guarding a fully equipped dojo.
+const foes=()=>[0,...MASTERS.map(master=>master.level).filter(level=>level<=state.masters||level===state.venue&&canChallenge(state))];
+const currentFoe=()=>foe!==null&&foes().includes(foe)?foe:canChallenge(state)?state.venue:0;
+function opponent(master){
+  const toBeat=()=>master.level>state.masters;
+  return {...master,master,label:master.short,kicker:VENUES[master.level-1].name,life:'Vie du maître',wins:master.name+' gagne',
+    fight:()=>({power:masterEdge(state,master),critical:critChance(state),tired:toBeat()?state.tired:0}),
+    intro(){
+      const edge=Math.round((masterEdge(state,master)-1)*100);
+      return [master.style.line,'Force conseillée '+master.force+', la tienne '+forceLevel(state)+' : '+(edge?'tes coups font '+(edge>0?'+':'−')+Math.abs(edge)+' %.':'tes coups portent pleinement.'),'Critique '+Math.round(critChance(state)*100)+' % : ces coups frappent ×1,5.',
+        ...(toBeat()?[(state.tired?'Tes défis l’ont fatigué : −'+state.tired*10+' % de vie, des coups plus faibles. ':'')+'Bats-le pour ouvrir « '+VENUES[master.level].name+' ».']:[])];
+    }};
+}
+/** From the dojo or the goal card: a song being played stops first, without its takings. */
+function challenge(){
+  const master=masterOf(state);if(!canChallenge(state)||transportBusy||trackLoading||importing||!libraryLoaded)return;
+  if(!sessionMenuOpen&&audio.time()>0&&!confirm('Le morceau en cours s’arrête, sans sa recette. Défier '+master.name+' ?'))return;
+  setShop(false);showSessionMenu();foe=null;void openDuel(state.venue);
+}
+let shownFoe;
+function renderFoe(){
+  const list=foes(),level=currentFoe(),master=MASTERS[level-1],next=masterOf(state);
+  $('#foe-name').textContent=master?.name||'L’Ombre de Nova';
+  $('#foe-detail').textContent=!master?(canChallenge(state)||masterBeaten(state)?'Combat libre':'Équipe ton dojo pour défier '+next.name):level>state.masters?'Force '+forceLevel(state)+' · conseillée '+master.force:'Déjà battu · '+VENUES[level-1].name;
+  $('#foe-prev').disabled=$('#foe-next').disabled=list.length<2;
+  $('.foe-card').classList.toggle('foe-locked', !master && !canChallenge(state) && !masterBeaten(state));
+  if(shownFoe===level)return;shownFoe=level;
+  $('#session-menu').style.setProperty('--foe-ink',master ? 'hsl('+master.color.hue+' '+master.color.sat+'% 29%)' : '#533b88');
+  $('#session-menu').style.setProperty('--foe-print',master ? 'hsl('+master.color.hue+' '+master.color.sat+'% 65%)' : '#8d6bff');// the rival of the key art wears the opponent's colour
+  for(const [name,value]of Object.entries(master?{hue:master.color.hue-45+'deg',sat:master.color.sat/15,light:master.color.light/119}:{hue:'',sat:'',light:''}))$('.hero-rival').style.setProperty('--foe-'+name,value);
+}
+for(const [id,step]of [['#foe-prev',-1],['#foe-next',1]])$(id).addEventListener('click',()=>{const list=foes();foe=list[(list.indexOf(currentFoe())+step+list.length)%list.length];renderFoe();});
 $('#play-button').addEventListener('click',()=>sessionMenuOpen?previewTrack():audio.playing?audio.pause():play());
 $('#preview-track').addEventListener('click',previewTrack);
 $('#pause-button').addEventListener('click',()=>audio.playing?audio.pause():play());
@@ -252,7 +294,7 @@ function renderGoal(){
     detail=ready?format(plan.cost)+' pièces · '+gain:'Encore '+format(missing)+' pièce'+(missing>=2?'s':'')+' · '+gain;progress=state.coins/plan.cost;
   }else{
     const goal=currentGoal(state),goalItem=venueOf(state).items.find(item=>item.name===goal.label),why=goalItem?itemBenefit(goalItem).replace(/ pièces? \//,' /'):autoUnlocked(state)?'':'+ Frappe auto';
-    label=goal.label;detail=format(Math.min(goal.current,goal.target))+' / '+format(goal.target)+' pièces'+(why?' · '+why:'');progress=goal.current/goal.target;
+    label=goal.label;detail=goal.master?'Force '+goal.current+' · conseillée '+goal.target:format(Math.min(goal.current,goal.target))+' / '+format(goal.target)+' pièces'+(why?' · '+why:'');progress=goal.current/goal.target;
   }
   if(ready&&!goalReady)readySince=performance.now();goalReady=ready;
   $('#goal-label').textContent=label;$('#goal-detail').textContent=detail;$('#slot-label').textContent=label;$('#slot-detail').textContent=detail;
@@ -283,9 +325,9 @@ function renderVenue(){
     button.querySelector('em').textContent=owned?'✓':format(item.cost)+' pièce'+(item.cost>=2?'s':'');
     button.querySelector('span').textContent=owned?'Installé':itemBenefit(item);
   });
-  const next=VENUES[state.venue],expandButton=$('#venue-expand');
-  expandButton.disabled=!(canExpand(state)||canJump(state));
-  expandButton.textContent=canJump(state)?'Saut de dimension ↗':!next?'Dernier dojo':'Agrandir → '+next.name+' · '+format(expandCost(state));
+  const next=VENUES[state.venue],expandButton=$('#venue-expand'),master=masterOf(state);
+  expandButton.disabled=!(canExpand(state)||canJump(state)||canChallenge(state));
+  expandButton.textContent=canJump(state)?'Saut de dimension ↗':!next?'Dernier dojo':canChallenge(state)?'Défier '+master.name:!masterBeaten(state)?'Équipe tout pour défier '+master.name:'Agrandir → '+next.name+' · '+format(expandCost(state));
 }
 $('#venue-items').addEventListener('click',event=>{
   const id=event.target.closest('[data-item]')?.dataset.item,item=venueOf(state).items.find(entry=>entry.id===id),before=sessionPayout(state),hadStudents=students(state)>0;
@@ -298,7 +340,8 @@ $('#venue-items').addEventListener('click',event=>{
   scene.celebrate('purchase');award();updateUI();save();
 });
 $('#venue-expand').addEventListener('click',()=>{
-  if(!(canExpand(state)||canJump(state))||!purchaseAllowed())return;
+  if(!(canExpand(state)||canJump(state)||canChallenge(state))||!purchaseAllowed())return;
+  if(canChallenge(state)){challenge();return;}
   if(canJump(state)){
     if(!confirm('Saut de dimension : tu repars de la Rue avec des recettes ×2 pour toujours. Pièces, dojo, fans, techniques et dons repartent à zéro ; sceaux, boutique de sceaux, trophées et notes sont gardés. Sauter ?'))return;
     dimensionJump(state);flow.reset();resolved.clear();lastActionSongTime=-1;resetCombo();
@@ -367,7 +410,7 @@ function updateUI(){
   $('#income-rate').textContent='par séance : '+(jump||format(income));$('#session-income').textContent=jump||format(income);
   for(const unit of $$('.coin-unit'))unit.textContent=state.coins<2?'pièce':'pièces';$('#auto-stat').textContent=format(income);$('#school-dps').textContent=format(income);
   $('#power-stat').textContent=format(attackPower(state)*(boost?2.5:1));
-  $('#combo-count').innerHTML=combo+'<span>×</span>';
+  const comboText=$('#combo-count').firstChild;if(comboText.nodeValue!==String(combo))comboText.nodeValue=String(combo);
   $('#combo-run-label').textContent='ENCHAÎNEMENT · '+combo%8+' / 8';$$('#combo-chain i').forEach((dot,i)=>dot.classList.toggle('lit',i<combo%8));
   $('#stage-count').textContent=String(state.stage).padStart(2,'0');$('#enemy-name').textContent=opponent.name;
   $('#hero-mastery').textContent='FORCE · NIV. '+state.upgrades.power;
@@ -377,11 +420,11 @@ function updateUI(){
   const count=students(state);
   $('#school-count').textContent=count;$('#school-count-label').textContent=count>1?'élèves':'élève';
   $('#school-title').textContent=venueOf(state).name.toUpperCase();$('#hero-venue').textContent='Niveau '+state.venue+' · '+venueOf(state).name+(count?' · '+count+' élève'+(count>1?'s':''):'');renderVenue();
-  renderGoal();
+  renderGoal();renderFoe();
   document.body.classList.toggle('flowing',boost);document.body.classList.toggle('flow-ready',flow.armed);
   const charge=flow.active?flow.remaining/32*100:flow.charge;
-  $('#flow-fill').style.width=charge+'%';$('.flow-track').setAttribute('aria-valuenow',Math.round(charge));
-  $('#flow-status').textContent=flow.active?(audio.playing?'FANS ×2 · DÉGÂTS ×2,5 · '+flow.remaining+' TEMPS':'FLOW EN PAUSE · '+flow.remaining+' TEMPS'):flow.armed?'PRÊT · AU PROCHAIN TEMPS':flow.charge>0?Math.floor(flow.charge)+(settings.rhythmMode==='freestyle'?' % · Continue à frapper':' % · Continue en rythme'):settings.rhythmMode==='freestyle'?'Frappe à ta façon':'Enchaîne pour booster tes pièces';
+  $('#flow-fill').style.width=charge+'%';$('.flow-track').setAttribute('aria-valuenow',Math.floor(charge));
+  $('#flow-status').textContent=flow.active?(audio.playing?'FANS ×2 · DÉGÂTS ×2,5 · '+flow.remaining+' TEMPS':'FLOW EN PAUSE · '+flow.remaining+' TEMPS'):flow.armed?'PRÊT · AU PROCHAIN TEMPS':Math.floor(flow.charge)+' %';
   let affordable=false;
   $$('.upgrade').forEach(button=>{
     const key=button.dataset.upgrade,cost=upgradeCost(state,key),level=state.upgrades[key];
@@ -390,7 +433,7 @@ function updateUI(){
     button.querySelector('small b').textContent=level;button.querySelector('.upgrade-effect').textContent=Number.isFinite(cost)?upgradeEffect(key):'Maximum';button.querySelector('em span').textContent=Number.isFinite(cost)?format(cost):'MAX';
     button.setAttribute('aria-label',button.querySelector('strong').firstChild.textContent.trim()+', '+level+', '+(Number.isFinite(cost)?format(cost)+' pièces':'maximum'));
   });
-  $('.dojo-button').dataset.affordable=affordable||venueOf(state).items.some(item=>!state.items.includes(item.id)&&state.coins>=item.cost)||canExpand(state)||canJump(state);$('#battle-card .shop-toggle').classList.toggle('affordable',$('.dojo-button').dataset.affordable==='true');
+  $('.dojo-button').dataset.affordable=affordable||venueOf(state).items.some(item=>!state.items.includes(item.id)&&state.coins>=item.cost)||canExpand(state)||canJump(state)||canChallenge(state);$('#battle-card .shop-toggle').classList.toggle('affordable',$('.dojo-button').dataset.affordable==='true');
   renderPerks();$('#legacy-seals').textContent=format(state.seals);$('#legacy-bonus').textContent='+'+format(Math.round((legacyMultiplier(state)-1)*100))+' %';
   const gain=prestigeGain(state);$('#legacy-gain').textContent='+'+gain+' sceau'+(gain>1?'x':'');$('#prepare-prestige').disabled=gain<1;
   $('#legacy-requirement').textContent=state.venue<2?'Achète d’abord une salle.':!canTransmit(state)?'Trop célèbre pour transmettre : vise le saut de dimension.':gain>0?'Prêt à transmettre.':format(state.runCoins)+' / 12 000';
@@ -479,14 +522,15 @@ function releaseHold(source){
   if(!holding||holding.auto||holding.source!==source)return;
   const clock=audio.audibleTime()-settings.latency/1000;
   if(clock>=holding.end-.12){holding.end=clock;return;}
-  holding=null;feedback('RELÂCHÉ TROP TÔT','MAINTIENS JUSQU’AU BOUT DE LA TRAÎNÉE','miss');
+  holding=null;feedback('RELÂCHÉ TROP TÔT','','miss');
 }
 document.addEventListener('keyup',event=>releaseHold(event.code));
 for(const type of ['pointerup','pointercancel'])addEventListener(type,()=>releaseHold('pointer'));
 addEventListener('blur',()=>{if(holding&&!holding.auto)holding=null;});
 function feedback(label,subline,grade='perfect'){
   const element=$('#combat-feedback');element.className=`combat-feedback ${grade}`;element.replaceChildren(document.createTextNode(label));
-  const small=document.createElement('small');small.textContent=subline;element.append(small);void element.offsetWidth;element.classList.add('show');
+  if(subline){const small=document.createElement('small');small.textContent=subline;element.append(small);}
+  void element.offsetWidth;element.classList.add('show');
 }
 function setAuto(enabled){autoEnabled=enabled;resetCombo();$('#timing-text').textContent=transportLabel();updateUI();}
 $('#auto-strike').addEventListener('click',()=>{if(performance.now()-lastHumanStrike<300)return;setAuto(!autoEnabled);if(autoEnabled&&!audio.playing)void play();});
@@ -510,9 +554,9 @@ async function act(inputTimestamp=performance.now(),automaticEvent=null){
     judgment=automated?{event:automaticEvent,index:automaticEvent.index,error:0,grade:'good'}:judgePlayable(rhythm,audio.audibleTime(inputTimestamp)-settings.latency/1000,state.upgrades.focus,lastExpired,resolved);
     if(!judgment||judgment.index<=lastExpired||resolved.has(judgment.index))return;
     if(judgment.grade==='miss'){
-      $('#timing-text').textContent=judgment.error<0?'TROP TÔT · ATTENDS LE CERCLE':'TROP TARD · PROCHAINE NOTE';
+      $('#timing-text').textContent=judgment.error<0?'TROP TÔT':'TROP TARD';
       judgeFlash('miss');
-      if(judgment.early){resolved.add(judgment.index);song.missed++;feedback('TROP TÔT','NOTE PERDUE · ATTENDS LE CERCLE','miss');breakCombo();}
+      if(judgment.early){resolved.add(judgment.index);song.missed++;feedback('TROP TÔT','','miss');breakCombo();}
       return;
     }
     resolved.add(judgment.index);lastActionSongTime=audio.time();if(!automated)judgeFlash(judgment.grade);
@@ -534,7 +578,7 @@ async function act(inputTimestamp=performance.now(),automaticEvent=null){
     scene.hit({move,now,grade:judgment.grade,critical:hit.critical,combo,interval,damage:'+'+coinGain.format(coinsEarned)+' ◈'});
     feedback(graceKill?'COUP DE GRÂCE !':hit.critical?'CRITIQUE':automated?'AUTO':free?'IMPACT':judgment.grade==='perfect'?'PARFAIT'+(perfectRun>1?' ×'+perfectRun:''):'BIEN',graceKill?'PRIME DU SAC ×2 · SÉRIE '+state.stage:count?'SAC BRISÉ · SÉRIE '+state.stage:(FORMS[move]?.label||STYLE_MOVES[move]||TECHNIQUES[technique].label).toUpperCase()+' · +'+coinGain.format(coinsEarned)+' PIÈCE'+(coinsEarned<2?'':'S'),hit.critical?'critical':judgment.grade);
     audio.hit(judgment.grade,hit.critical,combo,{weight:MOVES[move]?.weight,energy});if(!automated)buzz(hit.critical?30:10);
-    if(judgment.event?.hold&&!free&&audio.playing){holding={index:judgment.event.index,end:judgment.event.time+judgment.event.hold,nextTick:judgment.event.time+.18,auto:automated,source:null,ticks:0};feedback('MAINTIENS','RAFALE · GARDE LA TOUCHE ENFONCÉE','perfect');}pulse($('.combo-badge'),'bump');pulse($('#strike-button'),'impact');award();
+    if(judgment.event?.hold&&!free&&audio.playing){holding={index:judgment.event.index,end:judgment.event.time+judgment.event.hold,nextTick:judgment.event.time+.18,auto:automated,source:null,ticks:0};}pulse($('.combo-badge'),'bump');pulse($('#strike-button'),'impact');award();
     if(!free&&!automated&&[8,16,32,64,128].includes(combo)){showMoment('ENCHAÎNEMENT SANS RUPTURE','COMBO ×'+combo,combo>=32?'LE DOJO SUIT TON FLOW.':'CHAQUE COUP TROUVE SA PLACE.','flow');audio.cue('milestone');scene.celebrate('flow');}
   }
   $('#timing-text').textContent=automated?'FRAPPE AUTO · SYNCHRO':free?'FRAPPE LIBRE':(judgment.grade==='perfect'?'PARFAIT':judgment.error<0?'UN PEU TÔT':'UN PEU TARD')+' · '+Math.round(Math.abs(judgment.error))+' MS';
@@ -583,7 +627,8 @@ $$('[data-dojo-scroll]').forEach(button=>button.addEventListener('click',()=>ope
 function goalAction(event){
   const plan=recruitPlan(state);
   if(plan&&state.coins>=plan.cost){if(!purchaseAllowed(true))return;const before=sessionPayout(state);if(recruit(state))welcomeStudents(plan.students,before,event?.currentTarget);return;}
-  const goal=currentGoal(state);if(goal.action==='combat'){if(!audio.playing)play();else toast('Le sac renforcé arrive à la prochaine épreuve.');}else openDojo(goal.action==='legacy'?'legacy':'school');
+  const goal=currentGoal(state);if(goal.master&&sessionMenuOpen&&canChallenge(state)){challenge();return;}
+  if(goal.action==='combat'){if(!audio.playing)play();else toast('Le sac renforcé arrive à la prochaine épreuve.');}else openDojo(goal.action==='legacy'?'legacy':'school');
 }
 $('#goal-card').addEventListener('click',goalAction);$('#recruit-slot').addEventListener('click',goalAction);$('#shop-recruit').addEventListener('click',goalAction);
 $$('.upgrade').forEach(button=>button.addEventListener('click',()=>{
@@ -780,25 +825,39 @@ $('#import-save').addEventListener('change', async event => {
 });
 
 
+const runway=$('#note-runway'),strikeTarget=$('#strike-button');
+let laneGeometry;
+function fitLane(){
+  laneGeometry=diagonalLane(runway.clientWidth,runway.clientHeight,strikeTarget.offsetHeight/2);
+  const {targetX,targetY,angle}=laneGeometry;
+  runway.style.setProperty('--target-x',targetX+'px');
+  runway.style.setProperty('--target-y',targetY+'px');
+  runway.style.setProperty('--tail-angle',angle+'rad');
+}
+new ResizeObserver(fitLane).observe(runway);
+fitLane();
+function placeNote(node,progress,holdFraction){
+  const {targetX,targetY,dx,dy,length}=laneGeometry;
+  const x=targetX+dx*progress,y=targetY+dy*progress;
+  node.style.transform='translate3d(calc('+x+'px - 50%),calc('+y+'px - 50%),0)';
+  if(holdFraction!=null)node.lastChild.style.height=Math.max(0,holdFraction*length)+'px';
+}
 function drawNotes(time){
-  const runway=$('#note-runway'),beat=lastBeatPulse&&time-settings.latency/1000-lastBeatPulse.songTime;
+  const beat=lastBeatPulse&&time-settings.latency/1000-lastBeatPulse.songTime;
   if(!audio.playing||settings.rhythmMode==='freestyle'){clearNotes();runway.classList.toggle('beat',audio.playing&&beat>=0&&beat<.14);return;}
-  // Phones lay the lane across the screen under the stage: notes travel right to left towards the fixed mark.
-  const horizontal=runway.clientWidth>runway.clientHeight*1.6,height=horizontal?runway.clientWidth:runway.clientHeight;runway.classList.toggle('horizontal',horizontal);
-  const target=$('#strike-button');
-  const anchor=horizontal?target.parentElement.offsetLeft+target.offsetLeft+target.offsetWidth/2:target.parentElement.offsetTop+target.offsetTop+target.offsetHeight/2;
-  const ahead=Math.max(1.6,Math.min(2.8,(height-anchor)/170));
+  const ahead=Math.max(1.6,Math.min(2.8,laneGeometry.length/170));
   const clock=time-settings.latency/1000,upcoming=rhythm.upcoming(clock,ahead,.2).filter(event=>event.index>lastExpired&&!resolved.has(event.index)),visible=new Set();
   const finisherIndex=settings.rhythmMode==='tempo'&&finisherReady(state)?upcoming[0]?.index:-1;
   for(const note of upcoming){
     visible.add(note.index);let node=queueNodes.get(note.index);
     if(!node){node=document.createElement('span');node.className='queue-note'+(note.beat?'':' offbeat');const img=document.createElement('img');img.src='./icons/power.svg';img.alt='';const label=document.createElement('small');label.textContent=note.index%8+1;node.append(img,label);if(note.hold){const tail=document.createElement('i');tail.className='hold-tail';node.append(tail);}/* in a fast run, the next note to strike stays on top */$('#upcoming-notes').prepend(node);queueNodes.set(note.index,node);}
     const technique=techniqueFor(note.index,note.index===upcoming[0]?.index?armedTechnique:null);if(node.dataset.currentMove!==technique){node.dataset.currentMove=technique;node.querySelector('img').src=TECHNIQUES[technique].icon;}
-    const delay=note.time-clock,y=anchor+delay/ahead*(height-anchor);
-    node.style.transform=horizontal?'translate3d(calc('+y+'px - 50%),-50%,0)':'translate3d(-50%,calc('+y+'px - 50%),0)';node.style.opacity=delay<-.06?Math.max(0,1+(delay+.06)*10):Math.min(1,(ahead-delay)*4);node.classList.toggle('arriving',Math.abs(delay)<.12);node.classList.toggle('finisher',note.index===finisherIndex);if(note.hold)node.lastChild.style[horizontal?'width':'height']=note.hold/ahead*(height-anchor)+'px';
+    const delay=note.time-clock;
+    placeNote(node,delay/ahead,note.hold?note.hold/ahead:null);
+    node.style.opacity=delay<-.06?Math.max(0,1+(delay+.06)*10):Math.min(1,(ahead-delay)*4);node.classList.toggle('arriving',Math.abs(delay)<.12);node.classList.toggle('finisher',note.index===finisherIndex);
   }
   // The held note stays pinned on the target while its tail shrinks.
-  if(holding&&queueNodes.has(holding.index)){const node=queueNodes.get(holding.index);visible.add(holding.index);node.style.transform=horizontal?'translate3d(calc('+anchor+'px - 50%),-50%,0)':'translate3d(-50%,calc('+anchor+'px - 50%),0)';node.style.opacity=1;node.lastChild.style[horizontal?'width':'height']=Math.max(0,holding.end-clock)/ahead*(height-anchor)+'px';}
+  if(holding&&queueNodes.has(holding.index)){const node=queueNodes.get(holding.index);visible.add(holding.index);placeNote(node,0,(holding.end-clock)/ahead);node.style.opacity=1;}
   for(const [index,node]of queueNodes)if(!visible.has(index)){node.remove();queueNodes.delete(index);}
   const button=$('#strike-button'),ring=button.querySelector('.target-ring'),event=rhythm.playable(clock,lastExpired,resolved);
   const currentTechnique=techniqueFor(event?.index??0,armedTechnique);if(button.dataset.currentMove!==currentTechnique){button.dataset.currentMove=currentTechnique;button.querySelector('img').src=TECHNIQUES[currentTechnique].icon;}
@@ -835,6 +894,7 @@ function songEnergy(clock){
 }
 function frame(now){
   lastFrame=now;
+  if(!document.hidden)viewpoint.update(now,scene.motion&&settings.intense);
   if(!document.hidden&&!$('#duel').open){
     const boost=flow.active&&audio.playing,time=audio.audibleTime(now),clock=time-settings.latency/1000;
     if(autoEnabled&&audio.playing&&!sessionMenuOpen&&!shopOpen&&!$$('dialog[open]').length){const event=autoStriker.take(rhythm,clock);if(event)void act(now,event);}
@@ -854,7 +914,7 @@ function frame(now){
     const next=!sessionMenuOpen&&audio.playing&&(settings.rhythmMode==='tempo'||autoEnabled)?comingNote(clock):null;
     const preparation=next?(next.time>=clock?Math.max(0,1-(next.time-clock)/.19):Math.max(0,1+(next.time-clock)/.12)):0;
     energy+=((audio.playing?songEnergy(clock):.35)-energy)*(1-Math.exp(-(now-lastEnergyAt)/500));lastEnergyAt=now;
-    scene.render(now,{energy,venueArt:venueOf(state).art,venue:state.venue,combo,upcomingMove:next?learnedMove(techniqueFor(next.index,armedTechnique),combo+1,state.highestStage,next.index):'punch',arenaVisible:!sessionMenuOpen,lit:state.dojoLit,playing:audio.playing,beatPhase:distance,preparation,dance:danceEnabled&&audio.playing&&!sessionMenuOpen,musicalBeat:beatPosition(audio.conductor?.beats,time,audio.bpm,audio.offset),flow:boost,tier:dojoTier(state),disciples,boss:rival(state.stage).boss});
+    scene.render(now,{depth:!sessionMenuOpen,viewpoint,energy,venueArt:venueOf(state).art,venue:state.venue,combo,upcomingMove:next?learnedMove(techniqueFor(next.index,armedTechnique),combo+1,state.highestStage,next.index):'punch',arenaVisible:!sessionMenuOpen,lit:state.dojoLit,playing:audio.playing,beatPhase:distance,preparation,dance:danceEnabled&&audio.playing&&!sessionMenuOpen,musicalBeat:beatPosition(audio.conductor?.beats,time,audio.bpm,audio.offset),flow:boost,tier:dojoTier(state),disciples,boss:rival(state.stage).boss});
     if(now-lastPaint>=100){updateUI();lastPaint=now;}
   }
   requestAnimationFrame(frame);
