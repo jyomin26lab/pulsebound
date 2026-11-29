@@ -1,8 +1,10 @@
 /* The menu is a street wall. Only the printed layers are cut out; buttons keep their full hit area. */
-body:not(.in-session) {
+:root {
   --night: #0e1719;
   --wine: #75283e;
   --print: radial-gradient(circle, #fff1c121 .85px, transparent 1.1px) 0 0 / 4px 4px;
+}
+body:not(.in-session) {
   background-color: #142327;
 }
 #session-menu, .menu-extras { display: contents; color: var(--paper); }

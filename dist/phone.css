@@ -98,7 +98,7 @@
   /* Freestyle: no notes to read, only a soft pulse on the beat. */
   body.in-session.freestyle .combat-layout .target-lane{display:none}
   body.in-session.freestyle .combat-layout .note-runway{transition:background-color .12s}
-  body.in-session.freestyle .combat-layout .note-runway::after{content:"♪ Frappe libre · suis la musique";position:absolute;inset:0;display:grid;place-items:center;color:#9fe3df;font:800 12px var(--font);letter-spacing:.3px}
+  body.in-session.freestyle .combat-layout .note-runway::after{content:"♪ Frappe libre";position:absolute;inset:0;display:grid;place-items:center;color:#9fe3df;font:800 12px var(--font);letter-spacing:.3px}
   body.in-session.freestyle .combat-layout .note-runway.beat{background-color:#2fb7b230}
 
   /* Controls row: combo, Flow charge, auto strike. */

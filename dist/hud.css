@@ -1,0 +1,205 @@
+/* Printed HUD. The arena, note lane and strike targets keep their layout in vertical.css and phone.css. */
+.in-session {
+  --leather: #30221f;
+  --danger: #c9402c;
+  --pennant: polygon(0 0,100% 0,100% 81%,50% 100%,0 81%);
+  --ticket: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px);
+  --seal: polygon(50% 0,57% 5%,65% 2%,70% 9%,79% 9%,82% 17%,90% 20%,91% 29%,98% 34%,95% 43%,100% 50%,95% 57%,98% 66%,91% 71%,90% 80%,82% 83%,79% 91%,70% 91%,65% 98%,57% 95%,50% 100%,43% 95%,35% 98%,30% 91%,21% 91%,18% 83%,10% 80%,9% 71%,2% 66%,5% 57%,0 50%,5% 43%,2% 34%,9% 29%,10% 20%,18% 17%,21% 9%,30% 9%,35% 2%,43% 5%);
+}
+#battle-card .battle-hud {
+  --portrait: 48px;
+  inset: 5px 8px auto; align-items: start; gap: 6px;
+  grid-template-columns: minmax(0,1fr) max-content minmax(0,1fr);
+}
+.battle-hud .fighter-hud { min-width: 0; }
+.battle-hud .fighter-hud:first-child {
+  position: relative; padding-left: calc(var(--portrait) - 3px); min-height: var(--portrait);
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+}
+.nova-badge {
+  position: absolute; inset: 0 auto auto 0; z-index: 1; width: var(--portrait); aspect-ratio: 1;
+  background: var(--paper); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); pointer-events: none;
+}
+.nova-badge::before,.nova-badge::after { content: ''; position: absolute; }
+.nova-badge::before {
+  inset: 8%; clip-path: inherit;
+  background: url('./sprites/menu-nova.webp') 52% 6% / 126% auto no-repeat, var(--leather);
+}
+.nova-badge::after {
+  inset: 3%; clip-path: inherit;
+  background: linear-gradient(135deg, transparent 45%,var(--ember) 46% 78%,transparent 79%) center top / 16% 9%,
+    linear-gradient(-45deg,transparent 45%,var(--ember) 46% 78%,transparent 79%) center bottom / 16% 9%,
+    linear-gradient(45deg,transparent 45%,var(--ember) 46% 78%,transparent 79%) left center / 9% 16%,
+    linear-gradient(-135deg,transparent 45%,var(--ember) 46% 78%,transparent 79%) right center / 9% 16%;
+  background-repeat: no-repeat;
+}
+.battle-hud .fighter-name { margin: 0; gap: 4px; align-items: center; }
+.battle-hud .fighter-name strong,.battle-hud .fighter-name > span,#hero-mastery,#arena .stage-caption {
+  background: var(--night); color: var(--paper); text-shadow: none; transform: none; letter-spacing: .02em;
+}
+.battle-hud .fighter-name strong { font: italic 900 21px/1 var(--display); padding: 2px 8px; }
+.battle-hud .fighter-name > span { padding: 2px 5px; font: 700 12px/1 var(--font); }
+#hero-mastery { padding: 1px 8px 2px; background: var(--paper); color: var(--ink); font: 800 12px/1.1 var(--font); clip-path: var(--ticket); }
+#battle-card .round-label {
+  min-width: 49px; margin: -5px 0 0; padding: 4px 7px 11px; border: 0; border-top: 3px solid var(--ember);
+  clip-path: var(--pennant); background: var(--print), var(--night); box-shadow: none; transform: none; opacity: 1;
+}
+#battle-card .round-label > span { font: 700 12px/1 var(--display); letter-spacing: .06em; color: var(--paper); }
+#stage-count { margin: 0; font: italic 900 26px/.95 var(--display); color: var(--paper); text-shadow: none; font-variant-numeric: tabular-nums; }
+#battle-card.is-boss .round-label { border-color: var(--danger); background: #67291f; }
+.battle-hud .enemy-hud { justify-self: end; width: min(100%, 192px); }
+#battle-card .health-track, #battle-card .flow-track {
+  position: relative; background: var(--leather); border: 0; border-radius: 0; overflow: hidden;
+  clip-path: polygon(5px 0,100% 0,100% 50%,calc(100% - 5px) 100%,0 100%,0 50%);
+}
+#battle-card .health-track { height: 17px; margin: 0; padding-right: 34px; }
+#battle-card #enemy-health, #battle-card #flow-fill { position: relative; transition: none; animation: none; box-shadow: none; }
+#battle-card #enemy-health { margin-left: auto; background: var(--danger); }
+#enemy-health::after,#flow-fill::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1; width: min(2px,100%); background: white; box-shadow: 0 0 3px #fff; pointer-events: none;
+}
+#flow-fill::after { left: auto; right: 0; }
+.health-track::after {
+  content: attr(aria-valuenow) '%'; position: absolute; right: 5px; top: 0; bottom: 0;
+  padding-inline: 6px; color: var(--ink); background: var(--paper); font: 800 12px/17px var(--font); font-variant-numeric: tabular-nums;
+}
+#rival-tag {
+  inset: 47px 9px auto auto; padding: 2px 7px 3px; max-width: 50%; clip-path: var(--ticket); background: var(--night);
+  border: 0; border-left: 3px solid var(--ember); color: var(--paper); transform: none; font: 700 12px/1.1 var(--display); letter-spacing: .02em;
+}
+#battle-card.is-boss #rival-tag { border-left-color: var(--danger); }
+#arena .stage-caption { padding: 2px 6px; }
+#arena .stage-caption > span { color: inherit; }
+
+#battle-card .earnings-bar { background: var(--print),var(--night); border-bottom-color: #614d38; }
+#battle-card .coin-counter { position: relative; isolation: isolate; }
+.coin-counter::before {
+  content: ''; position: absolute; z-index: -1; inset: -3px -15px; background: var(--leather); border-block: 1px solid #a58d5a; clip-path: var(--ticket);
+}
+#battle-card #restart-session, body.in-session #recruit-slot, body.in-session #battle-card .shop-toggle {
+  border-radius: 0; box-shadow: inset 0 -2px #0005; animation: none;
+}
+body.in-session #recruit-slot { background: var(--leather); border-color: #b09b76; }
+body.in-session #recruit-slot.ready { background: var(--gold); }
+body.in-session .wallet { background-color: var(--night); }
+body.in-session .wordmark > span:nth-child(2) { color: var(--paper); }
+body.in-session .brand-icon { background: var(--paper); }
+#battle-card .combo-badge > strong {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 43px; height: 40px; padding-inline: 6px; font: italic 900 23px/1 var(--display); color: var(--paper); letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+#combo-count::before,#combo-count::after { content: ''; position: absolute; z-index: -2; inset: 0; clip-path: var(--seal); background: var(--paper); }
+#combo-count::after { z-index: -1; inset: 2px; background: var(--night); }
+#battle-card .combo-badge > strong > span { font: 800 12px/1 var(--display); color: var(--paper); margin: 0; }
+#battle-card .beat-meter i,#combo-chain i { width: 7px; height: 7px; border-radius: 50%; transform: none; background: #6f827f; box-shadow: none; }
+#battle-card .beat-meter i.lit,#combo-chain i.lit { background: var(--timing); box-shadow: inset 0 0 0 1px var(--ink); }
+#battle-card .flow-track { padding-left: 30px; height: 14px; border: 1px solid var(--night); }
+#battle-card #flow-fill { background: var(--ember); }
+.flow-track::after {
+  content: attr(aria-valuenow) '%'; position: absolute; inset: 0 auto 0 6px; padding: 0 2px;
+  font: 700 12px/12px var(--display); color: var(--paper); background: var(--night);
+}
+body:is(.flowing,.flow-ready) #battle-card #flow-fill { background: var(--timing); }
+#flow-panel > div:first-child span img { filter: grayscale(1); }
+#battle-card .combat-controls button {
+  border-radius: 2px; background: var(--night); color: var(--paper); border-color: var(--ink); box-shadow: inset 0 0 0 1px #c1b89f;
+}
+#battle-card .combat-controls button[aria-pressed=true] { background: var(--paper); color: var(--ink); box-shadow: inset 0 -3px var(--ember); }
+#battle-card [data-impact-style][aria-pressed=true] span::before { content: 'âœ“ '; }
+#battle-card #auto-strike b { border-radius: 0; font-variant-numeric: tabular-nums; }
+
+#battle-card .target-pair { background: #16292c; }
+.combat-layout .note-path::after { background: none; }
+#battle-card .queue-note {
+  border-color: var(--paper); border-style: solid; border-radius: 50%; background: var(--timing);
+  box-shadow: inset 0 0 0 2px var(--ink), 0 1px 0 1px var(--ink); animation: none;
+}
+#battle-card .queue-note.offbeat { border-style: dashed; background: #ddbba6; }
+#battle-card .queue-note:has(.hold-tail) { border-style: double; background: var(--paper); }
+#battle-card .queue-note .hold-tail { background: var(--timing); border-color: var(--paper); }
+#battle-card .queue-note.arriving { box-shadow: inset 0 0 0 2px var(--ink),0 0 0 2px var(--timing); }
+#battle-card .queue-note.finisher { background: var(--ember); outline: 2px solid var(--paper); outline-offset: 2px; }
+#battle-card .queue-note.finisher small::before { content: 'â˜…'; }
+#battle-card .queue-note small { background: var(--night); color: var(--paper); }
+/* The face shares its centre and diameter with an arriving note. Only the
+   bevel and its cast shadow extend below it, including during a hold. */
+#battle-card #strike-button {
+  --rim-light: #a1e9df;
+  --rim-dark: #308f89;
+  --socket-shadow: 0 1px #275d5c, 0 3px #102e31, 0 4px #08191d, 0 5px 3px #0007;
+}
+#battle-card .combat-layout #strike-button::before {
+  border: 2px solid var(--rim-dark);
+  border-top-color: var(--rim-light);
+  border-left-color: var(--timing);
+  background: radial-gradient(ellipse at 40% 80%,#52827b45,#132f3326 67%,#091d2280);
+  box-shadow: inset 0 2px 3px #06191c, inset 0 -1px 0 #619a95, var(--socket-shadow);
+}
+#battle-card #strike-button:is(.target-due,.holding)::before {
+  border-color: #d5fff7;
+  box-shadow: inset 0 0 0 2px var(--timing),0 0 0 1px var(--timing),var(--socket-shadow);
+}
+#battle-card .strike-idle { position: relative; color: var(--paper); }
+body.in-session #battle-card #mobile-strike { border-color: var(--paper); border-radius: 6px; background: var(--print),var(--ember); box-shadow: inset 0 0 0 2px var(--ink); }
+body.in-session #battle-card #mobile-strike.target-due { background: #ffa669; box-shadow: inset 0 0 0 5px var(--timing-ink); }
+body.in-session #mobile-strike .strike-key {
+  position: absolute; left: 5%; top: calc(50% - 24px); width: 48px; height: 48px;
+  stroke: none; pointer-events: none;
+}
+#battle-card .rhythm-mode-link { min-height: 44px; }
+#moment-card, #arena .combat-feedback { width: max-content; max-width: 90%; padding: 3px 10px 4px; white-space: normal; background: var(--night); color: var(--paper); text-shadow: none; clip-path: var(--ticket); }
+#moment-card { gap: 2px; }
+#moment-card > span { background: var(--paper); color: var(--ink); transform: none; }
+#moment-card strong { font: italic 900 clamp(20px, 2.4vw, 31px)/1 var(--display); color: var(--paper); text-shadow: none; }
+#moment-card small,#arena .combat-feedback small { color: var(--paper); text-shadow: none; }
+#battle-card .combat-layout #arena .combat-feedback {
+  top: 21%!important; left: 6px; max-width: 43%; transform: none;
+  font-size: clamp(16px,2vw,27px); text-align: left;
+}
+#arena:has(#moment-card.show) .combat-feedback { visibility: hidden; }
+@keyframes hud-judgment { 0%,72% { opacity: 1; } 100% { opacity: 0; } }
+#battle-card #arena .combat-feedback.show { animation: hud-judgment .65s ease-out both; }
+#arena .combat-feedback.perfect { border-left: 4px solid var(--timing); }
+#arena .combat-feedback.miss { border-left: 4px solid var(--danger); }
+@media(max-width:700px) {
+  body.in-session #battle-card .battle-hud { --portrait: 34px; inset: 2px 4px auto; gap: 3px; grid-template-columns: 1fr 32px 1fr; }
+  .battle-hud .fighter-name strong { font-size: 15px; padding: 1px 4px; letter-spacing: 0; }
+  #hero-mastery { padding: 1px 4px; font: 700 12px/1 var(--display); }
+  #battle-card .round-label { min-width: 0; margin: -2px 0 0; padding: 1px 2px 5px; border-top-width: 2px; }
+  #stage-count { font-size: 19px; }
+  .battle-hud .enemy-hud { display: flex; gap: 1px; align-items: center; justify-content: flex-end; width: 100%; }
+  .enemy-hud .fighter-name { min-width: 0; }
+  .enemy-hud .fighter-name strong { font: italic 800 13px/1 var(--display); white-space: nowrap; }
+  #battle-card .health-track { width: 41%; height: 16px; padding-right: 27px; }
+  .health-track::after { right: 4px; background: #251714; color: var(--paper); padding-inline: 1px; line-height: 14px; }
+  #rival-tag { top: 21px; right: 4px; max-width: 44%; font: 700 12px/1 var(--display); padding: 1px 4px 2px; letter-spacing: 0; }
+  #battle-card .combo-badge { gap: 3px; }
+  #battle-card .combo-badge > strong { min-width: 36px; height: 34px; font-size: 21px; }
+  #battle-card .combo-badge > span { font: 700 12px/1 var(--display); }
+  #battle-card .combat-controls #auto-strike { border-radius: 2px; }
+}
+#battle-card button:focus-visible { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--ink); }
+@media (max-width:340px) {
+  body.in-session #battle-card .battle-hud { grid-template-columns: 1fr 51px 1fr; }
+  #battle-card .round-label { display: flex; align-items: center; justify-content: center; gap: 2px; padding-bottom: 4px; }
+  #stage-count { font-size: 16px; }
+  #rival-tag { top: 23px; max-width: 57%; }
+}
+body.calm-fx .target-ring { transform: none!important; }
+body.calm-fx #battle-card :is(.combo-badge,.beat-meter i,.flow-track i,.shop-toggle,.round-label,#recruit-slot)::after,
+body.calm-fx #battle-card :is(.combo-badge,.beat-meter i,.flow-track i,.shop-toggle,.round-label,#recruit-slot) { animation: none; }
+body.calm-fx #battle-card :is(.queue-note,.combat-feedback,#moment-card,.target-ring),
+body.calm-fx #battle-card :is(.judged,.shop-toggle,#recruit-slot)::after { animation: none; transition: none; }
+body.calm-fx #moment-card.show,body.calm-fx #arena .combat-feedback.show { opacity: 1; }
+@media(prefers-reduced-motion:reduce) {
+  #battle-card :is(.queue-note,.combat-feedback,#moment-card,.target-ring),
+  #battle-card :is(.judged,.shop-toggle,#recruit-slot)::after { animation: none; transition: none; }
+  #battle-card #moment-card.show,#battle-card #arena .combat-feedback.show { opacity: 1; }
+}
+
+/* The feedback stays readable for one beat even when decorative movement is switched off. */
+@keyframes hud-caption-end { to { opacity: 0; } }
+@media(prefers-reduced-motion:reduce) {
+  #battle-card #arena .combat-feedback.show { animation: hud-caption-end .65s step-end forwards; }
+}
+body.calm-fx #battle-card #arena .combat-feedback.show { animation: hud-caption-end .65s step-end forwards; }

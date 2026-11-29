@@ -78,11 +78,10 @@ export class DuelScene extends DojoScene{
   wound(now,heavy){
     const {x,y}=this.blow;
     this.react(this,now,heavy?2:1.1);this.burst(x,y,'#ff7a5c',heavy?26:12,now,{dir:Math.PI,spread:2.4});this.comboBreak(now);
-    if(this.motion&&this.intense){this.shakeAt=now;this.shakePower=heavy?11:5;}
   }
   knockOut(actor,now){
     // Bent double, one hand on the ground: a fall to the floor would leave a phone's frame.
     actor.koAt=now;actor.strike={pose:'cartwheel-0',at:now-100,hold:Infinity,extend:0,recover:0,dx:-this.layout.unit,dy:0};this.focus={x:this.width/2,y:this.height*.5};
-    this.burst(this.width/2,this.height*.45,'#ffe2a0',60,now);if(this.motion&&this.intense){this.shakeAt=now;this.shakePower=14;this.zoomAt=now;this.zoomPower=.12;}
+    this.burst(this.width/2,this.height*.45,'#ffe2a0',60,now);
   }
 }

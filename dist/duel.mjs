@@ -1,3 +1,4 @@
+import { diagonalLane } from './diagonal-lane.mjs';
 import { RhythmMap } from './rhythm.mjs';
 import { createSongChart } from './song-chart.mjs';
 import { judgePlayable } from './input-timing.mjs';
@@ -10,7 +11,7 @@ import { duelEvents, phaseAt, pulse, songFilter, freshDuel, masterDuel, settle, 
 // An opponent: its names, its colour and style and, for a master, intro() and fight() from the game (the advised Force, the player's edge).
 const SHADE={name:'L’Ombre de Nova',label:'L’Ombre',kicker:'Duel',life:'Vie de l’Ombre',wins:'L’Ombre gagne',color:{hue:257,sat:38,light:74},style:{...SHADOW,moves:['punch','cross','kick','hook','uppercut','roundhouse']}};
 /** The duel in a full-screen dialog over the menu. The game lends its sound, its settings and the venue; reward() pays the fight and returns what the last card says. */
-export function createDuel({root,audio,settings,venueArt,reward}){
+export function createDuel({viewpoint,root,audio,settings,venueArt,reward}){
 const $=s=>root.querySelector(s);
 let scene=null,duel=freshDuel(),started=false,resolved=new Set(),shown=new Set(),expired=-1,lastPress=-Infinity,strikes=0,alerted=-1;
 let track=null,beats=[],rhythm=new RhythmMap(),foe=SHADE,onward=false;// onward: the last card's button leaves for the dojo
@@ -119,15 +120,16 @@ function drawLane(clock){
   const w=lane.clientWidth,h=lane.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
   if(lane.width!==Math.round(w*ratio)||lane.height!==Math.round(h*ratio)){lane.width=Math.round(w*ratio);lane.height=Math.round(h*ratio);}
   ink.setTransform(ratio,0,0,ratio,0,0);ink.clearRect(0,0,w,h);
-  const x0=Math.max(52,w*.12),y=h/2,ahead=1.6,speed=(w-x0)/ahead,size=h*.28;
-  ink.lineWidth=2;ink.strokeStyle='#2fb7b255';ink.beginPath();ink.moveTo(x0,y);ink.lineTo(w,y);ink.stroke();
+  const size=Math.min(21,Math.max(17,17+(w-121)*.2)),ahead=1.6;
+  const {targetX:x0,targetY:y0,dx,dy}=diagonalLane(w,h,size+9);
+  ink.lineWidth=2;ink.strokeStyle='#2fb7b255';ink.beginPath();ink.moveTo(x0,y0);ink.lineTo(x0+dx,y0+dy);ink.stroke();
   const beat=beatPosition(beats,Math.max(0,clock))%1,throb=audio.playing&&scene.motion?Math.max(0,1-beat*4):0;
-  ink.lineWidth=4;ink.strokeStyle='#2fb7b2';ink.beginPath();ink.arc(x0,y,size+6+throb*4,0,Math.PI*2);ink.stroke();
+  ink.lineWidth=4;ink.strokeStyle='#2fb7b2';ink.beginPath();ink.arc(x0,y0,size+6+throb*4,0,Math.PI*2);ink.stroke();
   if(started&&!duel.over)for(const event of rhythm.upcoming(clock,ahead,.2).reverse()){
     const known=revealed(event,clock),sudden=event.surprise&&known;
     if(resolved.has(event.index)||event.surprise==='dart'&&!known)continue;
     // A dart crosses the whole lane during its alert; a flip is a strike that turns red with a short pop.
-    const left=event.time-clock,x=x0+left*(event.surprise==='dart'&&left>0?(w-x0)/SURPRISE_WARN:speed),pop=sudden&&scene.motion?Math.max(0,1-(SURPRISE_WARN-left)/.16):0,s=size*(event.heavy?1.4:sudden?1.15+pop*.6:1);ink.lineWidth=sudden?4:3;ink.beginPath();
+    const left=event.time-clock,progress=left/(event.surprise==='dart'&&left>0?SURPRISE_WARN:ahead),x=x0+dx*progress,y=y0+dy*progress,pop=sudden&&scene.motion?Math.max(0,1-(SURPRISE_WARN-left)/.16):0,s=size*(event.heavy?1.4:sudden?1.15+pop*.6:1);ink.lineWidth=sudden?4:3;ink.beginPath();
     // Shape and symbol as well as colour: a shield to parry, a disc to strike.
     if(event.type==='parry'&&known){ink.moveTo(x-s*.85,y-s*.8);ink.lineTo(x,y-s);ink.lineTo(x+s*.85,y-s*.8);ink.lineTo(x+s*.8,y+s*.1);ink.quadraticCurveTo(x+s*.6,y+s*.8,x,y+s*1.05);ink.quadraticCurveTo(x-s*.6,y+s*.8,x-s*.8,y+s*.1);ink.closePath();ink.fillStyle=event.heavy?'#8f1526':sudden?'#ff2f1f':'#e0503a';ink.strokeStyle=event.heavy?'#ffb199':'#fff';}
     else{ink.arc(x,y,s,0,Math.PI*2);ink.fillStyle='#fff8e0';ink.strokeStyle='#2fb7b2';}
@@ -162,7 +164,7 @@ function frame(now){
   const label=!started||duel.over?'':clock<0?'Prépare-toi':sudden?'Vite, pare !':phase.type==='strike'?'Frappe !':phase.assault?'Assaut : pare !':'Pare !';
   if($('#phase').textContent!==label)$('#phase').textContent=label;
   scene.rivalMove=blow?{preparation:nearing(blow),upcomingMove:rivalMove(blow),musicalBeat:beat}:{musicalBeat:beat};
-  scene.render(now,{playing,lit:true,beatPhase:beat%1,musicalBeat:beat,preparation:strike===soon[0]?nearing(strike):0,upcomingMove:novaMove(),
+  scene.render(now,{depth:true,viewpoint,playing,lit:true,beatPhase:beat%1,musicalBeat:beat,preparation:strike===soon[0]?nearing(strike):0,upcomingMove:novaMove(),
     flow:duel.flow>=FLOW_MAX,combo:duel.combo,boss:phase.assault&&phase.type==='parry',venueArt:venueArt(),energy:phase.assault?1:.45+.1*phase.level});
   drawLane(clock);
 }

@@ -36,6 +36,11 @@ export function swingStep(bag,dt,limit,back=limit){
   if(bag.angle>limit||bag.angle<-back){bag.angle=bag.angle>0?limit:-back;bag.velocity*=-.35;}
   return bag;
 }
+const EYE_LEVEL={lens:.065,pitch:0,cant:0,lift:.022};
+const LOW_ANGLE={lens:.13,pitch:.95,cant:-.045,lift:.07};
+const HIGH_ANGLE={lens:.115,pitch:-.85,cant:.04,lift:.045};
+const STRIKE_ANGLES={uppercut:LOW_ANGLE,leapPunch:LOW_ANGLE,roundhouse:HIGH_ANGLE,
+  meiaLua:HIGH_ANGLE,cartwheel:HIGH_ANGLE,axeKick:HIGH_ANGLE};
 export class DojoScene {
   constructor(canvas){
     this.canvas=canvas;this.ctx=canvas.getContext('2d');
@@ -47,12 +52,14 @@ export class DojoScene {
     this.rooms = [artwork('./dojo-quiet.webp'), artwork('./dojo-brasier.webp')];
     this.apprentice = [artwork('./sprites/disciple-ready.webp'), artwork('./sprites/disciple-jab.webp')];
     this.poses=Object.fromEntries(Object.entries(HERO_SPRITES).map(([id, sprite])=>[id, artwork('./sprites/'+sprite.file)]));
-    this.motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;this.intense=true;
+    const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+    this.motion=!reducedMotion.matches;this.intense=true;
+    reducedMotion.addEventListener('change',event=>{this.motion=!event.matches;});
     this.initState();this.images={};
     this.resize();new ResizeObserver(()=>this.resize()).observe(canvas);
   }
   initState(){
-    this.particles=[];this.floats=[];this.rings=[];this.sparks=[];this.embers=[];this.debt={};this.shakeAt=-1000;this.shakePower=0;this.holdUntil=0;this.zoomAt=-1000;this.zoomPower=0;this.flashAt=-1000;this.breakAt=-1000;
+    this.particles=[];this.floats=[];this.rings=[];this.sparks=[];this.embers=[];this.debt={};this.cameraHit=null;this.holdUntil=0;this.flashAt=-1000;this.breakAt=-1000;
     this.bagStrikes=[];this.swing={angle:0,velocity:0};this.lift={y:0,v:0};this.dent=null;this.swingAt=0;this.heat=0;this.crowd=new Array(40).fill(0);
     this.strike=null;this.ghost=null;this.drawn={id:'idle',dx:0,dy:0};this.energy=.5;this.arrivals=[];this.focus=null;
   }
@@ -109,6 +116,12 @@ export class DojoScene {
     this.strike={move,pose:spec.pose,back:spec.back,at:now,dx:c.dx,dy:spec.lift?-this.layout.unit*.08*spec.lift:0,hold,extend:spec.extend*k,recover:spec.recover*k,tip:{x:c.x,y:c.y},vertical:move==='uppercut'};
     const energy=.8+.4*this.energy,power=(perfect?1.15:1)*(critical?1.35:1)*(light?.45:1)*energy;
     this.holdUntil=now+hold;this.focus={x:c.x,y:c.y};
+    // Let the lens settle before the next cut; sustained-note ticks keep the same framing.
+    if(!light&&this.motion&&this.intense&&this.width&&this.height&&(!this.cameraHit||now>=this.cameraHit.at+this.cameraHit.duration)){
+      this.cameraHit={angle:STRIKE_ANGLES[move]??EYE_LEVEL,at:now,
+        duration:Math.max(180,Math.min(400,interval*850)),power:critical?1.25:perfect?1.12:1,
+        x:c.x/this.width,y:c.y/this.height};
+    }
     this.dent={at:now,y:c.y,power};
     this.bagStrikes.push({time:now+hold,power:spec.push*power,lift:(spec.lift||0)*power,applied:false});this.bagStrikes=this.bagStrikes.slice(-5);
     this.impact({x:c.x,y:c.y,grade,critical,combo,now,light,damage});
@@ -130,8 +143,6 @@ export class DojoScene {
     if(!light)for(let i=0;i<4;i++)this.embers.push({at:now,sway:Math.random()*6.3,x:x+(Math.random()-.2)*this.layout.bagWidth*.5,y:y+(Math.random()-.5)*20,vy:18+Math.random()*30,wobble:4+Math.random()*6,size:.8+Math.random()*1.4,life:.9+Math.random()*.8,color:'#e8d2b0'});
     if(perfect||critical){this.sparks.push({x,y,at:now,size:(critical?1.5:1)*Math.max(18,this.layout.unit*.55),color:critical?'#fff1c4':'#ffe9b8'});this.sparks=this.sparks.slice(-4);}
     if(!light)this.ring(x,y,critical?'#fff1c4':color,(critical?1.4:perfect?.9:.6)*(1+tier*.15),now);
-    this.shakeAt=now;this.shakePower=(critical?9:perfect?3.2:light?.6:1.4)*(1+tier*.2)*energy;
-    this.zoomAt=now;this.zoomPower=(critical?.075:perfect?.028:.012)+tier*.008;
     if(critical)this.flashAt=now;
   }
   comboBreak(now=performance.now()){this.breakAt=now;}
@@ -142,7 +153,7 @@ export class DojoScene {
     if(kind!=='flow')this.coinBurst(kind==='victory'?bx:this.width*.5,kind==='victory'?by:this.height*.4,kind==='victory'?(text?10:0):14,now);
     if(kind==='victory'){this.burst(bx,by,'#f9bb7c',30,now);return;}
     this.burst(this.width*.5,this.height*.4,kind==='flow'?'#ffe2a0':'#f9bb7c',kind==='flow'?120:50,now);
-    if(this.motion&&this.intense){this.shakeAt=now;this.shakePower=kind==='flow'?14:5;this.zoomAt=now;this.zoomPower=kind==='flow'?.12:.04;this.ring(this.width*.5,this.height*.4,'#ffe2a0',2.2,now);}
+    if(this.motion&&this.intense)this.ring(this.width*.5,this.height*.4,'#ffe2a0',2.2,now);
   }
   ring(x,y,color,size,now){this.rings.push({x,y,color,size,time:now});this.rings=this.rings.slice(-8);}
   bag(now,reinforced){
@@ -194,8 +205,7 @@ export class DojoScene {
     // A readable arc (about half a second on screen) rather than a teleport; the camera stays calm.
     const hold=finisher?120:70,power=finisher?1.4:1;
     this.ejection={at:now+hold,reinforced,finisher,vx:(260+120*power)*(this.mobile?.8:1),vy:-(480+120*power),spin:4+2.5*power};
-    this.holdUntil=Math.max(this.holdUntil,now+hold);this.zoomAt=now;this.zoomPower=finisher?.1:.05;
-    this.shakeAt=now+hold;this.shakePower=finisher?12:6;if(finisher)this.flashAt=now+hold;
+    this.holdUntil=Math.max(this.holdUntil,now+hold);if(finisher)this.flashAt=now+hold;
   }
   flyingBag(now,ej,et,x,anchor,top,width,height){
     const c=this.ctx,w=this.width,at=t=>({x:x+ej.vx*t,y:top+height/2+ej.vy*t+700*t*t,r:ej.spin*(t-t*t*.35)});// spin eases off a little
@@ -396,30 +406,57 @@ export class DojoScene {
     this.floats=this.floats.filter(f=>now-f.time<800);
     for(const f of this.floats){const p=(now-f.time)/800;if(p<0)continue;c.save();c.globalAlpha=Math.min(1,(1-p)*3);c.fillStyle=f.color;c.shadowColor='#1a0f1c';c.shadowBlur=7;c.textAlign='center';c.font=`700 ${f.large?30:20}px "Space Grotesk",sans-serif`;c.fillText(f.text,f.x,f.y-(this.motion?p*40:0));c.restore();}
   }
-  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,disciples=0,boss=false,combo=0,venueArt='',venue=1,energy=.5}={}){
+  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,disciples=0,boss=false,combo=0,venueArt='',venue=1,energy=.5,depth=false,viewpoint}={}){
     this.energy=energy;
-    const c=this.ctx,w=this.width,h=this.height;c.clearRect(0,0,w,h);c.save();
-    if(this.motion&&this.intense){
-      const t=(now-this.shakeAt)/240,shake=t>=0&&t<1?this.shakePower*(1-t)**2:0,z=(now-this.zoomAt)/220;
-      // Punch-in on the contact point; the extra scale hides the empty edges the shake would reveal.
-      const scale=1+(z>=0&&z<1?this.zoomPower*(1-z)**2:0)+shake*2.2/Math.min(w,h),fx=this.focus?.x??this.layout.bagX,fy=this.focus?.y??h*.45;
-      c.translate(fx+Math.sin(t*43)*shake,fy+Math.cos(t*37)*shake*.6);c.scale(scale,scale);c.translate(-fx,-fy);
-    }
+    const c=this.ctx,w=this.width,h=this.height;
+    if(!w||!h)return;
+    c.clearRect(0,0,w,h);c.save();
+    const layered=depth&&this.motion&&this.intense;
+    const shot=this.cameraHit,elapsed=shot?now-shot.at:Infinity;
+    const progress=shot?elapsed/shot.duration:1;
+    const active=layered&&playing&&progress>=0&&progress<1;
+    const amount=active?ease(Math.min(1,elapsed/45))*ease(Math.min(1,(1-progress)/.74))*shot.power:0;
+    const lens=amount*(shot?.angle.lens??0),pitch=amount*(shot?.angle.pitch??0),cant=amount*(shot?.angle.cant??0);
+    const framingX=w*(shot?.x??.5),framingY=h*(shot?.y??.5);
+    const travel=amount*(viewpoint?.x??0)*Math.min(20,w*.04);
+    const rise=amount*(viewpoint?.y??0)*Math.min(10,h*.02);
+    // The lens catches contact first; the upward pan crests during follow-through.
+    // Raising the camera moves the scenery down, with less travel in the distance.
+    const lift=active?Math.min(40,h*shot.angle.lift*shot.power)*
+      ease(Math.min(1,progress/.36,(1-progress)/.64)):0;
+    const layer=(distance,background=false)=>{
+      const weight=layered?distance:1;
+      const bleed=layered&&background ? .07 : 0;
+      c.transform(1+bleed,0,0,1+bleed,travel*(weight-.55)-w*bleed/2,
+        rise*(weight-.55)+lift*weight-h*bleed/2);
+      if(lens){
+        const magnify=lens*(.62+.38*weight),sx=1+magnify,sy=sx+pitch*.036*weight;
+        const skewX=cant*weight*Math.min(1,w/h),skewY=-cant*weight*Math.min(1,h/w)*.48;
+        c.transform(sx,skewY,skewX,sy,framingX*(1-sx)-skewX*framingY,
+          framingY*(1-sy)-skewY*framingX+pitch*(weight-.55)*h*.034);
+      }
+    };
     c.fillStyle='#29232b';c.fillRect(0,0,w,h);
     // The current venue's picture replaces the default dojo as soon as the file exists (see VENUES-ART.md).
     if(this.venueArtPath!==venueArt){this.venueArtPath=venueArt;this.venueImage=venueArt?Object.assign(new Image(),{src:new URL('./'+venueArt,import.meta.url).href}):null;}
+    c.save();layer(.2,true);
     if(this.venueImage?.naturalWidth)this.drawRoom(this.venueImage);
     else this.drawRoom(this.rooms[lit&&this.rooms[1].naturalWidth?1:0]);
     c.fillStyle=boss?'#41172a25':'#130d170e';c.fillRect(0,0,w,h);
-    this.details(tier,now,playing?beatPhase:1);this.trainees(now,disciples,playing?musicalBeat:now/650,venue);
+    this.details(tier,now,playing?beatPhase:1);c.restore();
+    c.save();layer(.55);
+    this.trainees(now,disciples,playing?musicalBeat:now/650,venue);
     const comboLevel=comboTier(combo);
     // The edge glow stays while the combo holds, pulsing on the beat, so the run is felt between hits too.
     if(comboLevel&&this.motion&&this.intense){const edge=c.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.35,w*.5,h*.5,Math.max(w,h)*.75),alpha=Math.round(255*Math.min(.5,.1*comboLevel*(1.25-beatPhase*.5))).toString(16).padStart(2,'0');edge.addColorStop(0,COMBO_COLORS[comboLevel]+'00');edge.addColorStop(1,COMBO_COLORS[comboLevel]+alpha);c.fillStyle=edge;c.fillRect(0,0,w,h);}
     if(flow){const glow=c.createRadialGradient(w*.5,h*.7,0,w*.5,h*.7,w*.7);glow.addColorStop(0,'#ffc16c30');glow.addColorStop(1,'#ffc16c00');c.fillStyle=glow;c.fillRect(0,0,w,h);}
     if(playing&&beatPhase<.1&&this.motion){c.fillStyle=`rgba(246,153,75,${(.1-beatPhase)*.25*(.3+this.energy)})`;c.fillRect(0,0,w,h);}
     if(this.intense)this.fervor(now,combo,playing?musicalBeat:now/500,venue);
+    c.restore();
+    c.save();layer(1);
     this.bag(now,boss);this.fighter(now,{preparation,upcomingMove,dance,musicalBeat});
-    this.motes(now,flow);this.effects(now);c.restore();
+    this.effects(now);c.restore();
+    layer(1.45);this.motes(now,flow);c.restore();
     const b=(now-this.breakAt)/350;if(this.motion&&this.intense&&b>=0&&b<1){const edge=c.createRadialGradient(w*.5,h*.5,Math.min(w,h)*.3,w*.5,h*.5,Math.max(w,h)*.75);edge.addColorStop(0,'rgba(216,67,59,0)');edge.addColorStop(1,`rgba(216,67,59,${.55*(1-b)})`);c.fillStyle=edge;c.fillRect(0,0,w,h);}
     // Single short, soft white flash on critical hits only (kept well under photosensitivity thresholds).
     const f=(now-this.flashAt)/110;if(this.motion&&this.intense&&f>=0&&f<1){c.fillStyle=`rgba(255,250,235,${.3*(1-f)})`;c.fillRect(0,0,w,h);}
