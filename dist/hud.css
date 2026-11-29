@@ -203,3 +203,15 @@ body.calm-fx #moment-card.show,body.calm-fx #arena .combat-feedback.show { opaci
   #battle-card #arena .combat-feedback.show { animation: hud-caption-end .65s step-end forwards; }
 }
 body.calm-fx #battle-card #arena .combat-feedback.show { animation: hud-caption-end .65s step-end forwards; }
+/* Computer and tablet: the same strike pad, centred under the arena, for mouse and touch. */
+@media (min-width: 701px) {
+  body.in-session #battle-card #mobile-strike {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative;
+    width: min(440px, calc(100% - 32px)); min-height: 84px; margin: 12px auto; padding: 10px 64px;
+    border: 3px solid var(--paper); color: var(--ink); touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  body.in-session #mobile-strike strong { font: 900 italic 32px/1 var(--display); }
+  body.in-session #mobile-strike span { font: 800 12px var(--font); }
+  body.in-session #mobile-strike:active { background: #d9692b; }
+  body.in-session #mobile-strike:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+}
