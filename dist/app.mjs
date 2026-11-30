@@ -34,6 +34,7 @@ try{
     if(Number.isFinite(raw.volume))settings.volume=Math.max(0,Math.min(100,raw.volume));
     if(Number.isFinite(raw.latency))settings.latency=Math.max(-250,Math.min(450,raw.latency));
     if(typeof raw.metronome==='boolean')settings.metronome=raw.metronome;
+    if(Number.isFinite(raw.backupAt))settings.backupAt=raw.backupAt;
     if(typeof raw.sfx==='boolean')settings.sfx=raw.sfx;
     if(typeof raw.intense==='boolean')settings.intense=raw.intense;
     if(Object.hasOwn(TRACKS,raw.trackId))settings.trackId=raw.trackId;
@@ -240,6 +241,8 @@ function showSongEnd(){
   $('#end-combo').textContent=song.combo+'×';
   $('#end-perfects').textContent=hits?perfects+' / '+hits:'—';
   $('#end-record').hidden=!record;
+  // The save lives only in this browser (an app installed on an iPhone even has its own): once there is a dojo to lose, remind at most once a week.
+  const remind=state.venue>=2&&Date.now()-(settings.backupAt||0)>7*864e5;$('#end-backup').hidden=!remind;if(remind){settings.backupAt=Date.now();save();}
   $('#song-end').showModal();
   if(record||best||dailyReward){scene.celebrate('flow');audio.cue('milestone');}
 }
@@ -805,7 +808,14 @@ $('#export-save').addEventListener('click', () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   $('#save-message').textContent = 'Sauvegarde exportée. Garde le fichier pour retrouver ton dojo.';
+  settings.backupAt = Date.now(); save();
 });
+$('#reset-save').addEventListener('click', () => { audio.pause(); $('#reset-confirm').showModal(); });
+// A blank save, then a reload so every screen starts clean; the reload's own save writes this fresh state.
+$('#confirm-reset').addEventListener('click', () => { state = freshState(); save(); location.reload(); });
+$('#end-export').addEventListener('click', () => { $('#export-save').click(); $('#end-backup').hidden = true; });
+// Installed game: HTTPS only, so local servers (and the saves kept there) never get a worker.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.mjs').catch(() => {});
 $('#import-save').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;

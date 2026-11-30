@@ -249,6 +249,9 @@
 .venue-card h4{margin:2px 0;font:900 italic 22px/1.1 var(--display)}
 #venue-items{margin-bottom:12px}
 .end-takings{background:#254b47;color:#fff6ce}
+.end-backup{display:flex;align-items:center;gap:12px;margin:14px 0 0;padding:8px 8px 8px 12px;background:#2a2024;color:var(--paper);font:700 13px/1.35 var(--font);text-align:left}
+#confirm-reset{background:#c9402c;color:#fff}
+.end-backup .secondary-button{flex:none;margin:0;min-height:44px}
 
 /* Phone navigation: a bottom bar switches between the play column and the dojo shop instead of one long scroll. */
 .mobile-nav{display:none}
