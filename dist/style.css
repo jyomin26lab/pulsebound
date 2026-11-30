@@ -1409,3 +1409,38 @@ body.freestyle #battle-card #note-runway::after {
     background-image: radial-gradient(ellipse at calc(40% + var(--near-x) * .45) calc(80% + var(--near-y) * .45),#52827b55,#132f3326 67%,#091d2280);
   }
 }
+/* === story.css === */
+.story{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:var(--paper);overflow:hidden}
+.story::backdrop{background:radial-gradient(ellipse at 50% 100%,#2b4f5766,transparent 70%),#08171bdd}
+.story-stage{position:absolute;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(860px,calc(100% - 32px))}
+.story-actor{position:absolute;bottom:calc(100% - 22px);margin:0;height:min(40vh,300px);aspect-ratio:3/4;pointer-events:none;transition:opacity .25s,translate .25s}
+.story-actor img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.story-actor.left{left:3%}.story-actor.right{right:3%}.story-actor.right img{transform:scaleX(-1)}
+.story-actor.left img{filter:drop-shadow(2px 0 0 var(--paper)) drop-shadow(-2px -2px 0 var(--paper)) drop-shadow(6px 7px 0 #0a1014)}
+.story-actor.quiet{opacity:.45;translate:0 8px}
+.story-box{position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;min-height:150px;padding:28px 22px 16px;background:var(--paper);color:var(--ink);border:4px solid var(--ink);box-shadow:6px 6px 0 #071c22}
+.story-who{position:absolute;top:-20px;left:16px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px)}
+.story-who strong{background:var(--ink);color:var(--paper);font:800 italic 23px/1 var(--display);letter-spacing:.4px;padding:5px 12px 6px;transform:skew(-5deg);white-space:nowrap}
+.story-who span{background:var(--ink);color:var(--gold);font:700 12px var(--font);letter-spacing:1px;text-transform:uppercase;padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story-who span:empty{display:none}
+#story-text{min-height:3em;font:500 17px/1.5 var(--font)}
+.story-letter{opacity:0}.story-letter.on{opacity:1}
+.story-box.narration{background:#10272d;color:var(--paper);border-color:var(--paper);box-shadow:6px 6px 0 #050f12}
+.story-box.narration .story-who{display:none}.story-box.narration #story-text{font-style:italic}
+#story-next{align-self:flex-end;min-width:44px;min-height:44px;padding:0 18px;background:var(--gold);color:var(--ink);border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);font:800 italic 18px var(--display);letter-spacing:.5px;transform:skew(-5deg)}
+#story-next:hover{background:var(--orange)}.story-box.typing #story-next{opacity:.55}
+#story-choices{display:flex;flex-direction:column;gap:8px}#story-choices:empty{display:none}
+.story-choice{min-height:44px;padding:10px 14px;text-align:left;background:#fff8dd;color:var(--ink);border:3px solid var(--ink);box-shadow:3px 3px 0 #142b3055;font:600 15px/1.35 var(--font)}
+.story-choice b{font:800 italic 17px var(--display);color:#a64a20;margin-right:2px}
+.story-choice:hover,.story-choice:focus-visible{background:var(--gold)}
+.story-box button:focus-visible{outline-color:var(--ink)}.story-box.narration button:focus-visible{outline-color:var(--paper)}
+#story-skip{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;min-height:44px;padding:0 16px;background:#142b30cc;color:var(--paper);border:2px solid #fff1c180;font:700 12px var(--font);letter-spacing:1px;text-transform:uppercase}
+#story-skip:hover{border-color:var(--paper)}
+.story-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;background:transparent;color:var(--paper);text-align:center}
+.story-card strong{font:900 italic clamp(44px,8vw,84px)/.95 var(--display);letter-spacing:-.5px;text-shadow:4px 4px 0 var(--ink)}
+.story-card span{font:800 12px var(--font);letter-spacing:2px;text-transform:uppercase;background:var(--gold);color:var(--ink);padding:6px 12px;transform:rotate(-2deg)}
+.story-card:not([hidden]) strong{animation:story-card .6s ease-out both}
+@keyframes story-card{from{opacity:0;translate:0 14px}}
+@media(max-width:640px){.story-actor{height:min(28vh,200px)}.story-box{min-height:140px;padding:26px 16px 14px}#story-text{font-size:15px}.story-who strong{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.story-actor{transition:none}.story-card:not([hidden]) strong{animation:none}}
+.story:has(#story-card:not([hidden]))::backdrop{background:#08171bf7}

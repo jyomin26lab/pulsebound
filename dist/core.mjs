@@ -203,7 +203,7 @@ export function freshState(now = Date.now()) {
   return { version: 1, dojoLit: false, coins: 0, stage: 1, hp: enemyHealth(1), kills: 0,
     hits: 0, perfects: 0, dodges: 0, dodgesMissed: 0, bestCombo: 0, totalCoins: 0, totalDamage: 0,
     runCoins:0, highestStage:1, bosses:0, flows:0, seals:0, prestiges:0, achievements:[], grades:{}, daily:{lastDone:'',streak:0}, boons:{}, pendingBoons:0, perks:{}, sealsSpent:0,
-    venue:1, items:[], fans:0, dimension:0, masters:0, tired:0, upgrades: { power: 0, focus: 0, fury: 0 }, savedAt: now };
+    venue:1, items:[], fans:0, dimension:0, masters:0, tired:0, upgrades: { power: 0, focus: 0, fury: 0 }, story:{seen:[],flags:{}}, savedAt: now };
 }
 export function rival(stage){
   // Every reinforced bag (each 5th) grants a boon pick, so the next one is always shown as a near goal.
@@ -332,6 +332,10 @@ export function restoreState(raw, now = Date.now()) {
     const level = raw.upgrades?.[key];
     if (Number.isInteger(level)) s.upgrades[key] = Math.max(0, Math.min(UPGRADE_INFO[key].max, level));
   }
+  // Story: scene ids and choice flags, short words only (saves can be imported).
+  const word=v=>typeof v==='string'&&/^[a-z0-9-]{1,24}$/.test(v);
+  if(Array.isArray(raw.story?.seen))s.story.seen=[...new Set(raw.story.seen.filter(word))].slice(0,200);
+  if(raw.story?.flags&&typeof raw.story.flags==='object')for(const [k,v]of Object.entries(raw.story.flags).slice(0,100))if(word(k)&&word(v))s.story.flags[k]=v;
   s.savedAt = Number.isFinite(raw.savedAt) ? Math.min(now, Math.max(0, raw.savedAt)) : now;
   return s;
 }

@@ -17,6 +17,7 @@ import { AutoStriker, TECHNIQUES, STYLE_MOVES, FORMS, learnedMove, techniqueFor,
 import {SyncCoach} from './sync-coach.mjs';
 import { createDuel } from './duel.mjs';
 import { MASTERS } from './masters.mjs';
+import { createStory } from './story.mjs';
 const $=selector=>document.querySelector(selector);
 const $$=selector=>[...document.querySelectorAll(selector)];
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
@@ -65,6 +66,7 @@ const viewpoint=createParallax();
 const scene=new DojoScene($('#fight-canvas'));scene.intense=settings.intense;document.body.classList.toggle('calm-fx',!settings.intense);
 const fxLayer=document.body.appendChild(Object.assign(document.createElement('div'),{className:'fx-layer'}));fxLayer.setAttribute('aria-hidden','true');
 let duel=null;// built on the first fight
+const story=createStory({root:$('#story'),read:()=>state,save:()=>save(),pause:()=>audio.pause()});// Act I: the opening, each master before and after the first win, each new dojo
 let foe=null,fighting=0;// levels: the opponent picked in the menu (null: the one to beat) and the one being fought; 0 is the Shadow
 let rhythm=demoMap(audio.trackId,audio.bpm,audio.offset,settings.rhythmMode);
 function rebuildRhythm(){
@@ -144,6 +146,7 @@ async function openDuel(level=0){
     await audio.init();await ensureTrack();
     duel??=createDuel({viewpoint,root:$('#duel'),audio,settings,venueArt:()=>(VENUES[fighting-1]||venueOf(state)).art,reward:payDuel});
     fighting=level;await duel.open(library.current,!settings.duelSeen,level?opponent(MASTERS[level-1]):undefined);settings.duelSeen=true;save();
+    if(level)void story.play('before-'+level);// over the master's card, before the fight
   }catch(error){$('#session-error').textContent=error.message;$('#session-error').hidden=false;}
   finally{transportBusy=false;updateUI();}
 }
@@ -154,7 +157,7 @@ $('#duel').addEventListener('close',()=>{
 // Every note hit pays like a strike; a victory is worth one session, multiplied by its grade. A master beaten opens the way.
 function payDuel({victory,grade,hits}){
   const coins=hits*strikeCoins(state)+(victory?sessionPayout(state,grade):0),toBeat=fighting>state.masters,opened=settleMaster(state,fighting,victory);
-  addCoins(state,coins);if(opened)foe=null;award();save();updateUI();
+  addCoins(state,coins);if(opened)foe=null;award();save();updateUI();if(victory&&fighting)void story.play('after-'+fighting);
   return {coins:'+'+format(coins)+(coins<2?' pièce':' pièces'),...(opened?{note:'La voie est libre : '+VENUES[state.venue].name+', '+format(expandCost(state))+' pièces.',onward:'VOIR LE DOJO'}
     :toBeat?{note:'Il se fatigue : à la revanche, −'+state.tired*10+' % de vie et des coups plus faibles.',again:'REVANCHE'}:{})};
 }
@@ -352,7 +355,7 @@ $('#venue-expand').addEventListener('click',()=>{
   }else{
     const unlocking=!autoUnlocked(state);if(!expand(state))return;
     setShop(false);// on phones the panel would hide the new room and its message
-    showMoment('NOUVEAU DOJO',venueOf(state).name.toUpperCase(),unlocking?'Frappe auto débloquée. Équipe la salle pour attirer des élèves.':'Il est vide : équipe-le pour attirer des élèves.','flow');
+    void story.play('dojo-'+state.venue).then(()=>showMoment('NOUVEAU DOJO',venueOf(state).name.toUpperCase(),unlocking?'Frappe auto débloquée. Équipe la salle pour attirer des élèves.':'Il est vide : équipe-le pour attirer des élèves.','flow'));
   }
   spend($('#venue-expand'));scene.celebrate('flow');audio.cue('milestone');award();updateUI();save();
 });
@@ -935,6 +938,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{if(!document.hidden){state.savedAt=Date.now();try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch{}}});
 const fitHeight=()=>document.documentElement.style.setProperty('--app-h',innerHeight+'px');addEventListener('resize',fitHeight);fitHeight();
+// The opening plays once, when the film has gone.
+const film=$('#intro');(film?new Promise(done=>new MutationObserver((_,watch)=>{if(!film.isConnected){watch.disconnect();done();}}).observe(document.body,{childList:true})):Promise.resolve()).then(()=>story.play('opening'));
 setInterval(save,5000);award();setTrackUI();updateUI();syncTransport();requestAnimationFrame(frame);
 $$('dialog').forEach(dialog=>dialog.addEventListener('close',()=>showTrophy()));
 if(!storageAvailable)setTimeout(()=>toast('Sauvegarde locale indisponible. Exporte ta progression dans les réglages.'),500);
