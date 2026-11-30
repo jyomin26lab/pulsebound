@@ -33,8 +33,6 @@ for(const [width,height,phone]of [[280,300,true],[296,320,true],[320,380,true],[
       assert.ok(arguments.length===9,'Toutes les poses passent par le même placement');
       assert.ok(x>=0 && x+w<=width+1e-8 && y>=0 && y+h<=height+1e-8,'Nova reste dans la scène');
     },save(){},restore(){}};
-    // The first students stand beside Nova or beyond the bag, never hidden behind him.
-    for(const spot of scene.traineeSpots(2))assert.ok(spot.x>=scene.layout.left&&spot.x<=scene.layout.right&&(spot.x<scene.layout.heroX||spot.x>scene.layout.bagX),'Premiers élèves visibles ('+width+'×'+height+')');
     for(const [move,spec] of Object.entries(MOVES)){
       scene.swing={angle:motion?(contacts%3-1)*.15:0,velocity:0};
       const now=1000+contacts*500,c=scene.hit({move,now,interval:.4});

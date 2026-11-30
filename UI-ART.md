@@ -2,7 +2,7 @@
 
 Cette version reprend les principes graphiques des deux références fournies : typographie condensée et italique, panneaux inclinés, aplats contrastés, contours sombres, ombres franches et trames discrètes. Elle garde le dojo nocturne orange et le personnage de Pulsebound. Les logos et personnages des références ne sont pas repris.
 
-Palette : encre `#142b30`, bleu pétrole `#294b54`, crème `#fff1c1`, jaune `#ffcc3c`, orange `#ed8541`, accent bleu `#83d2d5`. `arcade.css`, chargé en dernier, habille les composants et fenêtres existants. La police Barlow Condensed sert aux titres ; Impact et Arial Narrow prennent le relais si les polices distantes ne sont pas accessibles.
+Palette : encre `#142b30`, bleu pétrole `#294b54`, crème `#fff1c1`, jaune `#ffcc3c`, orange `#ed8541`, accent bleu `#83d2d5`. Tous les styles sont dans `dist/style.css`, une seule feuille dont chaque section garde le nom de son ancien fichier, dans l’ordre de la cascade. La police Barlow Condensed sert aux titres ; elle est livrée avec le jeu dans `dist/fonts/`, comme DM Sans et Space Grotesk.
 
 Les icônes sont des dessins SVG originaux, réalisés directement en vecteurs pour rester nets aux petites tailles. Chaque fichier possède un viewBox de 96 × 96, un titre et un fond transparent autour de l’écusson.
 

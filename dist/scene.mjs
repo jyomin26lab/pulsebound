@@ -1,11 +1,10 @@
 import { HERO_SPRITES } from './sprites/hero-manifest.mjs';
-import { combatLayout, spritePlacement, HERO_REACH, GUARD_BACK, GUARD_FRONT } from './scene-layout.mjs';
+import { combatLayout, spritePlacement, HERO_REACH, GUARD_FRONT } from './scene-layout.mjs';
 // Combo levels at 8/16/32/64: each one hits harder and shifts colour (orange, gold, cyan, pink, white).
 export const COMBO_COLORS=['#ffc58b','#ffd36b','#7ff0ff','#ff6bd6','#ffffff'];
 export function comboTier(combo){return combo>=64?4:combo>=32?3:combo>=16?2:combo>=8?1:0;}
 // Visual only, never touches coins or damage: flames rise with the combo and a miss puts them out.
 export const heatOf=combo=>combo<10?0:Math.min(1,.15+combo/240);
-export const fanCount=combo=>combo>=200?40:combo>=150?20:combo>=100?10:combo>=50?5:0;
 /**
  * Choreography of each technique, in ms. Contact is drawn on the input frame: `hold` is the hit-stop on contact,
  * `extend` the follow-through, `recover` the way back to guard. `push` kicks the bag (rad/s), `lift` bumps it upward,
@@ -50,21 +49,18 @@ export class DojoScene {
       return image;
     };
     this.rooms = [artwork('./dojo-quiet.webp'), artwork('./dojo-brasier.webp')];
-    this.apprentice = [artwork('./sprites/disciple-ready.webp'), artwork('./sprites/disciple-jab.webp')];
     this.poses=Object.fromEntries(Object.entries(HERO_SPRITES).map(([id, sprite])=>[id, artwork('./sprites/'+sprite.file)]));
     const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.motion=!reducedMotion.matches;this.intense=true;
     reducedMotion.addEventListener('change',event=>{this.motion=!event.matches;});
-    this.initState();this.images={};
+    this.initState();
     this.resize();new ResizeObserver(()=>this.resize()).observe(canvas);
   }
   initState(){
     this.particles=[];this.floats=[];this.rings=[];this.sparks=[];this.embers=[];this.debt={};this.cameraHit=null;this.holdUntil=0;this.flashAt=-1000;this.breakAt=-1000;
     this.bagStrikes=[];this.swing={angle:0,velocity:0};this.lift={y:0,v:0};this.dent=null;this.swingAt=0;this.heat=0;
-    this.strike=null;this.ghost=null;this.drawn={id:'idle',dx:0,dy:0};this.energy=.5;this.arrivals=[];this.focus=null;
+    this.strike=null;this.ghost=null;this.drawn={id:'idle',dx:0,dy:0};this.energy=.5;this.focus=null;
   }
-  // Lazy, cached pictures (disciples/, crowd/); a missing file simply never loads and the old drawing is used.
-  art(file){return this.images[file]??=Object.assign(new Image(),{src:new URL('./'+file,import.meta.url).href});}
   resize(){
     const rect=this.canvas.getBoundingClientRect(),ratio=Math.min(devicePixelRatio||1,2);
     this.mobile=matchMedia('(max-width:700px)').matches;
@@ -319,45 +315,6 @@ export class DojoScene {
     }
     c.restore();
   }
-  /**
-   * Training spots: the free floor behind Nova first (the nearest is the first student's place), then a back row.
-   * Phones have no free floor beside Nova, so everyone trains in the back row there.
-   */
-  traineeSpots(n){
-    const L=this.layout,size=L.unit*5.4,far=size*.56,front=[],spots=[],novaBack=L.heroX-GUARD_BACK*L.unit,bagRight=L.bagX+L.bagWidth/2;
-    for(let x=novaBack-size*.3;x-size*.25>=L.left;x-=size*.52)front.push({x,feet:L.bottom+2,size});
-    // Back of the room: the corners beside Nova and beyond the bag come first, so the first students are never hidden behind him.
-    const corners=[{x:Math.max(L.left+far*.2,(L.left+novaBack)/2)},{x:Math.min(L.right-far*.2,(bagRight+L.right)/2),mirror:true}];
-    const back=Math.max(2,4-front.length),lo=L.left+size*.2,hi=L.bagX-L.bagWidth*.8;
-    for(let i=0;i<n;i++){
-      const k=i-front.length,spot=front[i]||corners[k]||{x:lo+(hi-lo)*((k-2+.5)/back)};
-      spots.push(front[i]||{...spot,feet:L.bottom-L.unit*.6,size:far,back:true});
-    }
-    return spots;
-  }
-  trainees(now,count,beat,venue=0){
-    // A reload shows the school already in place; only a purchase walks newcomers in, once the stage is on screen.
-    if(!(this.layout?.unit>0))return;
-    if(this.shownTrainees===undefined)this.shownTrainees=count;
-    if(count>this.shownTrainees){for(let i=Math.min(6,this.shownTrainees);i<Math.min(6,count);i++)this.arrivals[i]={at:now+(i-Math.min(6,this.shownTrainees))*320};}
-    this.shownTrainees=count;
-    if(!count)return;
-    const c=this.ctx,n=Math.min(6,count),spots=this.traineeSpots(n);
-    for(let i=n-1;i>=0;i--){
-      const spot=spots[i],arrival=this.arrivals[i],p=!arrival?1:this.motion?Math.min(1,Math.max(0,(now-arrival.at)/1100)):1;
-      if(p<=0)continue;
-      // Walk in from the doorway with a little bob, then settle into the training loop on the beat.
-      const walking=p<1,x=walking?-spot.size*.4+(spot.x+spot.size*.4)*(1-(1-p)**2):spot.x,bob=walking?Math.abs(Math.sin(p*Math.PI*6))*spot.size*.025:0;
-      const punch=!walking&&this.motion?Math.max(0,1-((beat+i*.37)%1+1)%1*3):0,pose=punch>.32?1:0;
-      const own=venue?this.art('disciples/'+String(venue).padStart(2,'0')+(pose?'-jab':'-ready')+'.webp'):null,image=own?.naturalWidth?own:this.apprentice[pose];
-      if(!image.naturalWidth)continue;
-      const height=spot.size,width=height*image.naturalWidth/image.naturalHeight;
-      // Students beyond the bag turn round to face Nova, like a class facing its teacher.
-      c.save();if(spot.back)c.globalAlpha=.9;c.translate(x,0);if(spot.mirror&&!walking)c.scale(-1,1);
-      c.drawImage(image,-width*.5,spot.feet-height-bob+punch*1.5,width,height);c.restore();
-      if(walking&&p>.85&&!arrival.dust){arrival.dust=true;this.burst(spot.x,spot.feet-4,'#d9b48a',8,now,{dir:-Math.PI/2,spread:2.4});}
-    }
-  }
   details(tier,now,beatPhase=1){
     const c=this.ctx,w=this.width,h=this.height,energy=this.energy??.5;
     for(let i=0;i<tier;i++){
@@ -394,7 +351,7 @@ export class DojoScene {
     this.floats=this.floats.filter(f=>now-f.time<800);
     for(const f of this.floats){const p=(now-f.time)/800;if(p<0)continue;c.save();c.globalAlpha=Math.min(1,(1-p)*3);c.fillStyle=f.color;c.shadowColor='#1a0f1c';c.shadowBlur=7;c.textAlign='center';c.font=`700 ${f.large?30:20}px "Space Grotesk",sans-serif`;c.fillText(f.text,f.x,f.y-(this.motion?p*40:0));c.restore();}
   }
-  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,disciples=0,boss=false,combo=0,venueArt='',venue=1,energy=.5,depth=false,viewpoint}={}){
+  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,boss=false,combo=0,venueArt='',venue=1,energy=.5,depth=false,viewpoint}={}){
     this.energy=energy;
     const c=this.ctx,w=this.width,h=this.height;
     if(!w||!h)return;
