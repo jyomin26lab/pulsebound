@@ -278,6 +278,11 @@ export class DojoScene {
     const image=this.poses[id]?.naturalWidth?this.poses[id]:this.poses.idle;
     if(!image?.naturalWidth)return;
     if(image===this.poses.idle)id='idle';
+    // Soft shadow on the floor under the feet; it shrinks and fades as Nova rises, so hops and jumps read.
+    const lift=Math.min(1,Math.max(0,-dy/(L.unit*1.5))),rx=L.unit*1.7*(1-.3*lift),dark=1-.45*lift;
+    c.save();c.translate(L.heroX+dx,L.bottom);c.scale(1,.2);
+    const shade=c.createRadialGradient(0,0,0,0,0,rx);shade.addColorStop(0,'rgba(8,4,6,'+.75*dark+')');shade.addColorStop(.55,'rgba(8,4,6,'+.45*dark+')');shade.addColorStop(1,'rgba(8,4,6,0)');
+    c.fillStyle=shade;c.beginPath();c.arc(0,0,rx,0,Math.PI*2);c.fill();c.restore();
     // Afterimage of the previous pose for a few frames when a strike snaps Nova forward.
     const gh=this.ghost,ga=gh?(now-gh.at)/70:1;
     if(gh&&ga>=0&&ga<1&&this.motion&&this.intense&&this.poses[gh.id]?.naturalWidth){const b=spritePlacement(gh.id,L,gh.dx,gh.dy);c.save();c.globalAlpha=.28*(1-ga);c.drawImage(this.poses[gh.id],b.sx,b.sy,b.sw,b.sh,b.x,b.y,b.width,b.height);c.restore();}
