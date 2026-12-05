@@ -429,14 +429,3 @@ export class DojoScene {
     const f=(now-this.flashAt)/110;if(this.motion&&this.intense&&f>=0&&f<1){c.fillStyle=`rgba(255,250,235,${.3*(1-f)})`;c.fillRect(0,0,w,h);}
   }
 }
-// The menu's live key art: Nova shadow-boxes the bag in the hero half of the poster wall (its top part on phones), the camera drifting.
-export class MenuScene extends DojoScene{
-  get stageHeight(){return this.height*(this.mobile?.55:1);}
-  resize(){
-    super.resize();if(!this.width)return;
-    // Desktop: the hero half on the left. Phones: the right of the top, clear of the title.
-    const shift=this.mobile?this.width*.4:0,L=combatLayout(this.width*(this.mobile?.6:.5),this.stageHeight,this.mobile);
-    this.layout={...L,left:L.left+shift,right:L.right+shift,heroX:L.heroX+shift,bagX:L.bagX+shift};
-  }
-  bagGeometry(){const g=super.bagGeometry(),k=this.stageHeight/this.height;return {...g,anchor:g.anchor*k,top:g.top*k,height:g.height*k};}
-}

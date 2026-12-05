@@ -2,21 +2,22 @@
 // third-person 2D drawing of DojoScene stays as the fallback, with the same calls from app.mjs.
 import { DojoScene, heatOf, comboTier } from './scene.mjs';
 
-// Weapons are cosmetic: same damage and coins, each one opens at a dojo reached once (highestStage).
+// Each weapon plays the song its own way (hands.mjs styleNotes) and a well-played song pays about the same with every one;
+// each opens at a dojo reached once (highestStage).
 export const WEAPONS=[
-  {id:'fists',name:'Poings bandés',stage:1,line:'Bandes serrées, phalanges nues.'},
-  {id:'gloves',name:'Gants de boxe',stage:5,line:'Lourds, ronds, le sac s’écrase.'},
-  {id:'nunchaku',name:'Nunchaku',stage:10,line:'Le bâton libre claque comme un fouet.'},
-  {id:'staff',name:'Bâton',stage:15,line:'Long, en chêne : piques et balayages.'},
-  {id:'bokken',name:'Bokken',stage:20,line:'Chaque coupe brûle une ligne dans le cuir.'}
+  {id:'fists',name:'Poings bandés',stage:1,line:'Le morceau tel qu’il est écrit.'},
+  {id:'gloves',name:'Gants de boxe',stage:5,line:'Une note par temps au plus, chacune plus lourde.'},
+  {id:'nunchaku',name:'Nunchaku',stage:10,line:'Des rafales de 2 ou 3 coups rapides, mains alternées.'},
+  {id:'staff',name:'Bâton',stage:15,line:'Des balayages : tiens la note par-dessus les suivantes.'},
+  {id:'bokken',name:'Bokken',stage:20,line:'Une grande coupe tous les deux temps, qui vaut les notes sautées.'}
 ];
 export const weaponOpen=(weapon,state)=>(state.highestStage||1)>=weapon.stage;
 
 export class FirstPersonScene extends DojoScene{
   static webgl=false;// no third-person 3D stage: this scene brings its own
-  constructor(canvas){
+  constructor(canvas,{menu=false}={}){
     super(canvas);this.weapon='fists';
-    import('./fps-stage.mjs').then(({FpsStage})=>{this.fps=new FpsStage(canvas,this);this.fps.setWeapon(this.weapon);this.resize();})
+    import('./fps-stage.mjs').then(({FpsStage})=>{this.fps=new FpsStage(canvas,this,{menu});this.fps.setWeapon(this.weapon);this.resize();})
       .catch(error=>console.warn('Vue subjective indisponible, dessin 2D.',error));
   }
   setWeapon(id){this.weapon=WEAPONS.some(w=>w.id===id)?id:'fists';this.fps?.setWeapon(this.weapon);}

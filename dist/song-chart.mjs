@@ -48,9 +48,9 @@ export function markHolds(events,automatic=false){
 function scoreEvents(trackId,beats,level){
   const at=step=>step%2?(beats[(step-1)/2]+beats[(step+1)/2])/2:beats[step/2],events=[],last=(beats.length-1)*2;
   for(let step=0;step<last;step++){
-    const mark=scoreStep(trackId,step).mark;
+    const {mark,section}=scoreStep(trackId,step);
     if(mark==='-'){if(events.length)events.at(-1).until=at(step+1);}
-    else if(Number(mark)<=level)events.push({time:at(step),action:'punch',kind:'beat',strength:.6,beat:step%2===0,supported:false});
+    else if(Number(mark)<=level)events.push({time:at(step),action:'punch',kind:'beat',strength:.6,beat:step%2===0,supported:false,section});
   }
   return events;
 }
