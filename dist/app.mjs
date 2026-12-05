@@ -1,4 +1,3 @@
-import { diagonalLane } from './diagonal-lane.mjs';
 import { createParallax } from './parallax.mjs';
 import { judgePlayable } from './input-timing.mjs';
 import { DeviceCalibration } from './device-calibration.mjs';
@@ -866,7 +865,8 @@ $('#import-save').addEventListener('change', async event => {
 const runway=$('#note-runway'),strikeTarget=$('#strike-button');
 let laneGeometry;
 function fitLane(){
-  laneGeometry=diagonalLane(runway.clientWidth,runway.clientHeight,strikeTarget.offsetHeight/2);
+  // First person: the notes slide in from the left edge, along the band, into the reticle in the middle.
+  const w=runway.clientWidth,h=runway.clientHeight;laneGeometry={targetX:w/2,targetY:h/2,dx:-w/2,dy:0,length:w/2,angle:Math.PI/2};
   const {targetX,targetY,angle}=laneGeometry;
   runway.style.setProperty('--target-x',targetX+'px');
   runway.style.setProperty('--target-y',targetY+'px');
