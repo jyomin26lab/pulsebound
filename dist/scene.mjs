@@ -55,6 +55,8 @@ export class DojoScene {
     reducedMotion.addEventListener('change',event=>{this.motion=!event.matches;});
     this.initState();
     this.resize();new ResizeObserver(()=>this.resize()).observe(canvas);
+    // The Three.js stage draws the same choreography in 3D; without WebGL the 2D drawing below stays.
+    if(this.constructor.webgl!==false)import('./stage3d.mjs').then(({Stage3D})=>{this.gl=new Stage3D(canvas,this);this.resize();}).catch(error=>console.warn('Rendu 3D indisponible, dessin 2D.',error));
   }
   initState(){
     this.particles=[];this.floats=[];this.rings=[];this.sparks=[];this.embers=[];this.debt={};this.cameraHit=null;this.holdUntil=0;this.flashAt=-1000;this.breakAt=-1000;
@@ -67,7 +69,8 @@ export class DojoScene {
     this.width=rect.width;this.height=rect.height;
     this.layout=combatLayout(this.width,this.height,this.mobile);
     this.canvas.width=Math.max(1,Math.round(rect.width*ratio));this.canvas.height=Math.max(1,Math.round(rect.height*ratio));
-    this.ctx.setTransform(ratio,0,0,ratio,0,0);this.ctx.imageSmoothingEnabled=true;this.ctx.imageSmoothingQuality='high';
+    this.ctx.setTransform(ratio,0,0,ratio,0,0);this.ctx.imageSmoothingEnabled=true;this.ctx.imageSmoothingQuality='high';this.ratio=ratio;
+    this.gl?.resize(this.width,this.height,ratio,this.mobile);
   }
   drawRoom(image){
     if(!image.naturalWidth || !this.width || !this.height)return;
@@ -136,7 +139,7 @@ export class DojoScene {
     this.floats=this.floats.slice(-12);
     if(!this.motion||!this.intense||dodge)return;
     // Leather dust shaken off the bag drifts down in the lantern light.
-    if(!light)for(let i=0;i<4;i++)this.embers.push({at:now,sway:Math.random()*6.3,x:x+(Math.random()-.2)*this.layout.bagWidth*.5,y:y+(Math.random()-.5)*20,vy:18+Math.random()*30,wobble:4+Math.random()*6,size:.8+Math.random()*1.4,life:.9+Math.random()*.8,color:'#e8d2b0'});
+    if(!light)for(let i=0;i<4;i++)this.embers.push({at:now,sway:Math.random()*6.3,x:x+(Math.random()-.2)*this.layout.bagWidth*.5,y:y+(Math.random()-.5)*20,vy:18+Math.random()*30,wobble:4+Math.random()*6,size:.8+Math.random()*1.4,life:.9+Math.random()*.8,color:'#e8d2b0',z:(Math.random()-.3)*.08});
     if(perfect||critical){this.sparks.push({x,y,at:now,size:(critical?1.5:1)*Math.max(18,this.layout.unit*.55),color:critical?'#fff1c4':'#ffe9b8'});this.sparks=this.sparks.slice(-4);}
     if(!light)this.ring(x,y,critical?'#fff1c4':color,(critical?1.4:perfect?.9:.6)*(1+tier*.15),now);
     if(critical)this.flashAt=now;
@@ -182,9 +185,10 @@ export class DojoScene {
     c.save();c.translate(x,anchor-drop*(top+height+60));
     c.rotate(-this.swing.angle);
     const lift=this.lift.y;
-    c.strokeStyle='#ada59b';c.lineWidth=2;
+    if(this.gl)this.gl.chains(c,top-anchor+lift,width);
+    else{c.strokeStyle='#ada59b';c.lineWidth=2;
     for(const dx of [-width*.25,width*.25]){c.beginPath();c.moveTo(0,0);c.lineTo(dx,top-anchor+5+lift);c.stroke();}
-    for(let i=0;i<4;i++){const y=i*(top-anchor+lift)/4;c.strokeStyle=i%2?'#d5b99d':'#716b6d';c.beginPath();c.moveTo(-3,y);c.lineTo(3,y+8);c.lineTo(-3,y+16);c.stroke();}
+    for(let i=0;i<4;i++){const y=i*(top-anchor+lift)/4;c.strokeStyle=i%2?'#d5b99d':'#716b6d';c.beginPath();c.moveTo(-3,y);c.lineTo(3,y+8);c.lineTo(-3,y+16);c.stroke();}}
     c.translate(0,top-anchor+lift);
     // Leather dent where the blow lands, then a wobble back to shape.
     const since=this.dent?(now-this.dent.at)/1000:9;
@@ -220,6 +224,7 @@ export class DojoScene {
     c.save();c.globalCompositeOperation='lighter';c.fillStyle=glow;c.fillRect(ej.koX-r,ej.koY-r,r*2,r*2);c.restore();
   }
   bagBody(width,height,reinforced){
+    if(this.gl)return this.gl.bag(this.ctx,width,height,reinforced);
     const c=this.ctx;
     c.fillStyle=reinforced?'#694139':'#35404a';c.beginPath();c.moveTo(-width*.39,0);c.lineTo(width*.35,-2);c.lineTo(width*.5,12);c.lineTo(width*.49,height-13);c.lineTo(width*.3,height);c.lineTo(-width*.32,height);c.lineTo(-width*.5,height-13);c.lineTo(-width*.5,12);c.closePath();c.fill();
     c.fillStyle=reinforced?'#9b6150':'#52616a';c.beginPath();c.moveTo(-width*.39,0);c.lineTo(-width*.06,3);c.lineTo(-width*.13,height-4);c.lineTo(-width*.32,height);c.lineTo(-width*.5,height-13);c.lineTo(-width*.5,12);c.closePath();c.fill();
@@ -247,15 +252,18 @@ export class DojoScene {
     const dt=Math.min(.1,Math.max(0,(now-(this.moteAt??now))/1000)),L=this.layout,w=this.width,h=this.height;this.moteAt=now;
     if(!this.motion||!this.intense){this.embers.length=0;return;}
     const emit=(key,rate,make)=>{this.debt[key]=(this.debt[key]||0)+rate*dt;for(;this.debt[key]>=1;this.debt[key]--)this.embers.push({at:now,sway:Math.random()*6.3,...make()});};
-    if(this.heat>.05)emit('fire',this.heat*30,()=>({x:Math.random()*w,y:h,vy:-(50+Math.random()*90)*(.7+this.heat),wobble:6+Math.random()*10,size:.8+Math.random()*2,life:1+Math.random()*1.4,color:this.heat>.85?'#bff6ff':Math.random()<.5?'#ffd36b':'#ff7a3c'}));
-    if(flow&&L?.unit>0)emit('flow',34,()=>({x:L.heroX+(Math.random()-.5)*L.unit*1.8,y:L.bottom-Math.random()*L.unit*.3,vy:-(40+Math.random()*70),wobble:L.unit*(.15+Math.random()*.3),size:1+Math.random()*2.2,life:1.2+Math.random()*.9,color:Math.random()<.7?'#ffe2a0':'#fff6d8'}));
+    if(this.heat>.05)emit('fire',this.heat*30,()=>({x:Math.random()*w,y:h,vy:-(50+Math.random()*90)*(.7+this.heat),wobble:6+Math.random()*10,size:.8+Math.random()*2,life:1+Math.random()*1.4,color:this.heat>.85?'#bff6ff':Math.random()<.5?'#ffd36b':'#ff7a3c',z:Math.random()*.55-.35}));
+    if(flow&&L?.unit>0)emit('flow',34,()=>({x:L.heroX+(Math.random()-.5)*L.unit*1.8,y:L.bottom-Math.random()*L.unit*.3,vy:-(40+Math.random()*70),wobble:L.unit*(.15+Math.random()*.3),size:1+Math.random()*2.2,life:1.2+Math.random()*.9,color:Math.random()<.7?'#ffe2a0':'#fff6d8',z:Math.random()*.08}));
     this.embers=this.embers.filter(e=>(now-e.at)/1000<e.life).slice(-180);
+    if(this.gl)return this.gl.embers(this.embers,now);
     const c=this.ctx;c.save();c.globalCompositeOperation='lighter';
     for(const e of this.embers){const t=(now-e.at)/1000,k=t/e.life,x=e.x+Math.sin(t*2.6+e.sway)*e.wobble,y=e.y+e.vy*t;
       c.globalAlpha=Math.sin(Math.PI*k)*.85;c.fillStyle=e.color;c.beginPath();c.arc(x,y,e.size*(1-k*.4),0,Math.PI*2);c.fill();
       if(e.size>1.8){c.globalAlpha*=.25;c.beginPath();c.arc(x,y,e.size*3,0,Math.PI*2);c.fill();}}
     c.restore();
   }
+  // ctx.drawImage, or the same picture as a lit card on the 3D stage.
+  paint(...args){if(this.gl)this.gl.image(this.ctx,...args);else this.ctx.drawImage(...args);}
   /** Pose and step for the coming note: Nova coils and starts to close the distance so contact lands on it. */
   anticipation(move,preparation){
     const spec=MOVES[move];if(!spec||!(preparation>0))return null;
@@ -280,15 +288,16 @@ export class DojoScene {
     if(image===this.poses.idle)id='idle';
     // Soft shadow on the floor under the feet; it shrinks and fades as Nova rises, so hops and jumps read.
     const lift=Math.min(1,Math.max(0,-dy/(L.unit*1.5))),rx=L.unit*1.7*(1-.3*lift),dark=1-.45*lift;
-    c.save();c.translate(L.heroX+dx,L.bottom);c.scale(1,.2);
+    if(this.gl)this.gl.blob(c,L.heroX+dx,L.bottom,rx,dark);
+    else{c.save();c.translate(L.heroX+dx,L.bottom);c.scale(1,.2);
     const shade=c.createRadialGradient(0,0,0,0,0,rx);shade.addColorStop(0,'rgba(8,4,6,'+.75*dark+')');shade.addColorStop(.55,'rgba(8,4,6,'+.45*dark+')');shade.addColorStop(1,'rgba(8,4,6,0)');
-    c.fillStyle=shade;c.beginPath();c.arc(0,0,rx,0,Math.PI*2);c.fill();c.restore();
+    c.fillStyle=shade;c.beginPath();c.arc(0,0,rx,0,Math.PI*2);c.fill();c.restore();}
     // Afterimage of the previous pose for a few frames when a strike snaps Nova forward.
     const gh=this.ghost,ga=gh?(now-gh.at)/70:1;
-    if(gh&&ga>=0&&ga<1&&this.motion&&this.intense&&this.poses[gh.id]?.naturalWidth){const b=spritePlacement(gh.id,L,gh.dx,gh.dy);c.save();c.globalAlpha=.28*(1-ga);c.drawImage(this.poses[gh.id],b.sx,b.sy,b.sw,b.sh,b.x,b.y,b.width,b.height);c.restore();}
+    if(gh&&ga>=0&&ga<1&&this.motion&&this.intense&&this.poses[gh.id]?.naturalWidth){const b=spritePlacement(gh.id,L,gh.dx,gh.dy);c.save();c.globalAlpha=.28*(1-ga);this.paint(this.poses[gh.id],b.sx,b.sy,b.sw,b.sh,b.x,b.y,b.width,b.height);c.restore();}
     const box=spritePlacement(id,L,dx,dy);
     // This same placement handles base, combo and unlocked poses on every screen.
-    c.drawImage(image,box.sx,box.sy,box.sw,box.sh,box.x,box.y,box.width,box.height);
+    this.paint(image,box.sx,box.sy,box.sw,box.sh,box.x,box.y,box.width,box.height);
     this.drawn={id,dx,dy};
     // Speed streak into the contact point for the first frames of a strike.
     if(st&&t>=0&&t<90&&this.motion&&this.intense){
@@ -303,6 +312,7 @@ export class DojoScene {
     const c=this.ctx,w=this.width,h=this.height,dt=Math.min(.1,Math.max(0,(now-(this.fxAt??now))/1000)),live=this.motion?now:0;this.fxAt=now;
     const ease=(v,to,up,down)=>!this.motion?to:to>v?Math.min(to,v+up*dt):Math.max(to,v-down*dt);
     this.heat=ease(this.heat,heatOf(combo),1.2,3);
+    if(this.gl)return;// the stage burns its own fire from this.heat
     if(this.heat<=.003)return;
     // A low fire bed: three overlapping layers of soft tongues (red, orange, bright core), each fading out toward its tips so they melt together.
     const n=Math.ceil(w/34),top=h*(.07+.2*this.heat),k=Math.min(1,this.heat*4),hot=this.heat>.85;
@@ -342,6 +352,7 @@ export class DojoScene {
   effects(now){
     const c=this.ctx;this.particles=this.particles.filter(p=>(now-p.time)/1000<p.life);
     this.rings=this.rings.filter(r=>now-r.time<340);this.sparks=this.sparks.filter(s=>now-s.at<130);
+    if(this.gl)this.gl.effects(this,c,now);else{
     for(const r of this.rings){const p=(now-r.time)/340;if(p<0)continue;c.save();c.globalAlpha=(1-p)*.8;c.strokeStyle=r.color;c.lineWidth=9*(1-p)*r.size;c.beginPath();c.arc(r.x,r.y,(10+p*70)*r.size,0,Math.PI*2);c.stroke();c.restore();}
     c.save();c.globalCompositeOperation='lighter';
     // Contact star on Parfait and critique: a four-point glint that opens and fades in two or three frames.
@@ -352,11 +363,11 @@ export class DojoScene {
       c.save();c.translate(p.x+p.vx*t,p.y+p.vy*t+90*t*t);c.rotate(p.angle+t*3);c.globalAlpha=fade;c.fillStyle=p.color;
       c.beginPath();c.moveTo(-p.size,0);c.lineTo(p.size*2*fade,0);c.lineTo(0,p.size*.7);c.closePath();c.fill();c.restore();}
     c.restore();
-    if(this.ejection?.koAt)this.koStar(now,this.ejection);
+    if(this.ejection?.koAt)this.koStar(now,this.ejection);}
     this.floats=this.floats.filter(f=>now-f.time<800);
-    for(const f of this.floats){const p=(now-f.time)/800;if(p<0)continue;c.save();c.globalAlpha=Math.min(1,(1-p)*3);c.fillStyle=f.color;c.shadowColor='#1a0f1c';c.shadowBlur=7;c.textAlign='center';c.font=`700 ${f.large?30:20}px "Space Grotesk",sans-serif`;c.fillText(f.text,f.x,f.y-(this.motion?p*40:0));c.restore();}
+    for(const f of this.floats){const p=(now-f.time)/800;if(p<0)continue;const y=f.y-(this.motion?p*40:0),at=this.gl?this.gl.project(c,f.x,y):{x:f.x,y};c.save();if(this.gl)c.setTransform(this.ratio,0,0,this.ratio,0,0);c.globalAlpha=Math.min(1,(1-p)*3);c.fillStyle=f.color;c.shadowColor='#1a0f1c';c.shadowBlur=7;c.textAlign='center';c.font=`700 ${f.large?30:20}px "Space Grotesk",sans-serif`;c.fillText(f.text,at.x,at.y);c.restore();}
   }
-  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,boss=false,combo=0,venueArt='',venue=1,energy=.5,depth=false,viewpoint}={}){
+  render(now,{upcomingMove='punch',arenaVisible=true,lit=false,playing=false,beatPhase=1,preparation=0,dance=false,musicalBeat=0,flow=false,tier=0,boss=false,combo=0,venueArt='',venue=1,energy=.5,depth=false,viewpoint,drift=false}={}){
     this.energy=energy;
     const c=this.ctx,w=this.width,h=this.height;
     if(!w||!h)return;
@@ -374,6 +385,13 @@ export class DojoScene {
     // Raising the camera moves the scenery down, with less travel in the distance.
     const lift=active?Math.min(40,h*shot.angle.lift*shot.power)*
       ease(Math.min(1,progress/.36,(1-progress)/.64)):0;
+    if(this.gl){
+      if(this.intense)this.fervor(now,combo,playing?musicalBeat:now/500,venue);
+      this.gl.frame(now,{venueArt,lit,boss,tier,energy:this.energy,playing,beatPhase,comboLevel:comboTier(combo),flow,heat:this.intense?this.heat:0,
+        motion:this.motion,fx:this.motion&&this.intense,breakAt:this.breakAt,flashAt:this.flashAt,camera:amount?{lens,pitch,cant,travel,rise,lift,x:framingX,y:framingY}:drift&&this.motion?{lens:.03+.02*Math.sin(now/5200),pitch:0,cant:0,travel:Math.sin(now/6100)*14,rise:Math.sin(now/4300)*7,lift:0,x:(this.layout.heroX+this.layout.bagX)/2,y:h*.5}:null});
+      this.bag(now,boss);this.fighter(now,{preparation,upcomingMove,dance,musicalBeat});this.effects(now);this.motes(now,flow);
+      c.restore();this.gl.render(now);return;
+    }
     const layer=(distance,background=false)=>{
       const weight=layered?distance:1;
       const bleed=layered&&background ? .07 : 0;
@@ -410,4 +428,15 @@ export class DojoScene {
     // Single short, soft white flash on critical hits only (kept well under photosensitivity thresholds).
     const f=(now-this.flashAt)/110;if(this.motion&&this.intense&&f>=0&&f<1){c.fillStyle=`rgba(255,250,235,${.3*(1-f)})`;c.fillRect(0,0,w,h);}
   }
+}
+// The menu's live key art: Nova shadow-boxes the bag in the hero half of the poster wall (its top part on phones), the camera drifting.
+export class MenuScene extends DojoScene{
+  get stageHeight(){return this.height*(this.mobile?.55:1);}
+  resize(){
+    super.resize();if(!this.width)return;
+    // Desktop: the hero half on the left. Phones: the right of the top, clear of the title.
+    const shift=this.mobile?this.width*.4:0,L=combatLayout(this.width*(this.mobile?.6:.5),this.stageHeight,this.mobile);
+    this.layout={...L,left:L.left+shift,right:L.right+shift,heroX:L.heroX+shift,bagX:L.bagX+shift};
+  }
+  bagGeometry(){const g=super.bagGeometry(),k=this.stageHeight/this.height;return {...g,anchor:g.anchor*k,top:g.top*k,height:g.height*k};}
 }

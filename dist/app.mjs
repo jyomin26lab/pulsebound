@@ -7,7 +7,8 @@ import { FlowMeter } from './flow.mjs';
 import { MusicLibrary } from './music-library.mjs';
 import { freestyleInterval, IMPACT_STYLES } from './audio-sfx.mjs';
 import { Soundtrack, TRACKS } from './audio.mjs';
-import { DojoScene, MOVES } from './scene.mjs';
+import { MenuScene, MOVES } from './scene.mjs';
+import { FirstPersonScene, WEAPONS, weaponOpen } from './fps.mjs';
 import { RhythmMap, demoMap } from './rhythm.mjs';
 import { createSongChart, songSettings, ANALYSIS_VERSION } from './song-chart.mjs';
 import { analyzeSong } from './analyze-song.mjs';
@@ -25,7 +26,7 @@ const coinGain=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
 const compact=new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1});
 const format=value=>value>=10000?compact.format(value):coinGain.format(Math.floor(value*100+1e-8)/100);
 const settingsKey='pulsebound-settings-v1';
-let state=freshState(),settings={density:'standard',impactStyle:'leather',volume:65,latency:0,metronome:false,trackId:'neon',rhythmMode:'tempo',duelSeen:false,sfxVolume:80,sfx:true,intense:!matchMedia('(prefers-reduced-motion: reduce)').matches},storageAvailable=true;
+let state=freshState(),settings={density:'standard',impactStyle:'leather',volume:65,latency:0,metronome:false,trackId:'neon',rhythmMode:'tempo',duelSeen:false,sfxVolume:80,sfx:true,weapon:'fists',intense:!matchMedia('(prefers-reduced-motion: reduce)').matches},storageAvailable=true;
 try{
   state=restoreState(JSON.parse(localStorage.getItem(SAVE_KEY)));
   const raw=JSON.parse(localStorage.getItem(settingsKey));
@@ -41,11 +42,12 @@ try{
     if(Object.hasOwn(TRACKS,raw.trackId))settings.trackId=raw.trackId;
     if(['tempo','freestyle','duel'].includes(raw.rhythmMode))settings.rhythmMode=raw.rhythmMode;
     if(typeof raw.duelSeen==='boolean')settings.duelSeen=raw.duelSeen;
+    if(WEAPONS.some(weapon=>weapon.id===raw.weapon))settings.weapon=raw.weapon;
     if(Number.isFinite(raw.sfxVolume))settings.sfxVolume=Math.max(0,Math.min(100,raw.sfxVolume));
   }
 }catch{storageAvailable=false;}
 let sessionHits=0,song={coins:0,perfects:0,hits:0,best:0,combo:0,missed:0,auto:false};
-function resetSong(){sessionHits=0;song={coins:state.totalCoins,perfects:state.perfects,hits:state.hits,best:state.bestCombo,combo:0,missed:0,auto:false};}
+function resetSong(){sessionHits=0;song={coins:state.totalCoins,perfects:state.perfects,hits:state.hits,best:state.bestCombo,combo:0,missed:0,auto:false,weapons:WEAPONS.filter(weapon=>weaponOpen(weapon,state)).length};}
 const trophyQueue=[];let trophyTimer;
 try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch{storageAvailable=false;}
 const library=new MusicLibrary();
@@ -63,7 +65,10 @@ const queueNodes=new Map();
 const audio=new Soundtrack(handleTransport);
 audio.impactStyle=settings.impactStyle;audio.select(settings.trackId);audio.setVolume(settings.volume/100);audio.metronome=settings.metronome;audio.sfx=settings.sfx;audio.setSfxVolume(settings.sfxVolume/100);
 const viewpoint=createParallax();
-const scene=new DojoScene($('#fight-canvas'));scene.intense=settings.intense;document.body.classList.toggle('calm-fx',!settings.intense);
+// Play is first person (the player's arms and weapon); the menu shows Nova in 3D. Each scene renders only while on screen.
+if(!weaponOpen(WEAPONS.find(weapon=>weapon.id===settings.weapon),state))settings.weapon='fists';
+const scene=new FirstPersonScene($('#fight-canvas')),menuScene=new MenuScene($('#menu-canvas'));scene.setWeapon(settings.weapon);audio.weapon=settings.weapon;
+scene.intense=menuScene.intense=settings.intense;const stage=()=>sessionMenuOpen?menuScene:scene;document.body.classList.toggle('calm-fx',!settings.intense);
 const fxLayer=document.body.appendChild(Object.assign(document.createElement('div'),{className:'fx-layer'}));fxLayer.setAttribute('aria-hidden','true');
 let duel=null;// built on the first fight
 const story=createStory({root:$('#story'),read:()=>state,save:()=>save(),pause:()=>audio.pause()});// Act I: the opening, each master before and after the first win, each new dojo
@@ -129,7 +134,7 @@ async function play(){
       audio.conductor.on('beat',event=>{
         lastBeatPulse=event;
         if(sessionMenuOpen||$$('dialog[open]').length)return;
-        if(flow.beat(event)){state.flows++;showMoment('HUIT MESURES DE PUISSANCE','FLOW', 'FANS ×2 · DÉGÂTS ×2,5','flow');scene.celebrate('flow');audio.cue('flow');award();}
+        if(flow.beat(event)){state.flows++;showMoment('HUIT MESURES DE PUISSANCE','FLOW', 'FANS ×2 · DÉGÂTS ×2,5','flow');stage().celebrate('flow');audio.cue('flow');award();}
       });
       audio.conductor.on('resync',event=>flow.resync(event.skipped));
       beatDisplayBound=true;
@@ -205,6 +210,25 @@ async function previewTrack(){
 }
 $('#restart-session').addEventListener('click',async()=>{audio.pause();resetSong();flow.reset();resolved.clear();lastActionSongTime=-1;await audio.seek(0,false);await play();});
 $('#start-button').addEventListener('click',play);
+// Pause menu: the button on the play screen, Escape, or coming back to the tab. Closing it any other way resumes.
+function pauseGame(){if(sessionMenuOpen||shopOpen||$$('dialog[open]').length)return;audio.pause();$('#pause-menu').returnValue='';$('#pause-menu').showModal();}
+$('#game-pause').addEventListener('click',pauseGame);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!sessionMenuOpen&&!shopOpen&&!$$('dialog[open]').length){event.preventDefault();pauseGame();}});
+$('#pause-menu').addEventListener('close',()=>{
+  const choice=$('#pause-menu').returnValue;
+  if(choice==='quit')showSessionMenu();else if(choice==='restart')$('#restart-session').click();
+  else if(choice==='options'){const options=$('#settings-dialog');options.showModal();options.addEventListener('close',()=>{if(!sessionMenuOpen)pauseGame();},{once:true});}
+  else void play();
+});
+// Weapons only change the look and sound of the strikes; one more opens every few series reached.
+function setWeapon(id){settings.weapon=id;scene.setWeapon(id);audio.weapon=id;save();renderWeapon();}
+function renderWeapon(){
+  const open=WEAPONS.filter(weapon=>weaponOpen(weapon,state)),current=WEAPONS.find(weapon=>weapon.id===settings.weapon),next=WEAPONS.find(weapon=>!weaponOpen(weapon,state));
+  $('#weapon-name').textContent=current.name;$('#weapon-detail').textContent=next?current.line+' Prochaine : '+next.name+', série '+next.stage+'.':current.line;
+  $('#weapon-prev').disabled=$('#weapon-next').disabled=open.length<2;
+}
+for(const [id,step]of [['#weapon-prev',-1],['#weapon-next',1]])$(id).addEventListener('click',()=>{const open=WEAPONS.filter(weapon=>weaponOpen(weapon,state)),index=open.findIndex(weapon=>weapon.id===settings.weapon);setWeapon(open[(index+step+open.length)%open.length].id);});
+$('#end-shop').addEventListener('click',()=>leaveSongEnd(()=>{showSessionMenu();openDojo();}));
 async function browse(direction){const listening=audio.playing;await advanceTrack(direction,false);if(listening)await previewTrack();}
 $('#menu-prev').addEventListener('click',()=>browse(-1));$('#menu-next').addEventListener('click',()=>browse(1));
 function setTrackUI(){
@@ -243,11 +267,12 @@ function showSongEnd(){
   $('#end-coins').textContent='+'+coinGain.format(state.totalCoins-song.coins);
   $('#end-combo').textContent=song.combo+'×';
   $('#end-perfects').textContent=hits?perfects+' / '+hits:'—';
+  const won=WEAPONS.filter(weapon=>weaponOpen(weapon,state)).slice(song.weapons);$('#end-weapon').hidden=!won.length;$('#end-weapon').textContent='NOUVELLE ARME · '+won.map(weapon=>weapon.name).join(', ')+' · à choisir au menu';
   $('#end-record').hidden=!record;
   // The save lives only in this browser (an app installed on an iPhone even has its own): once there is a dojo to lose, remind at most once a week.
   const remind=state.venue>=2&&Date.now()-(settings.backupAt||0)>7*864e5;$('#end-backup').hidden=!remind;if(remind){settings.backupAt=Date.now();save();}
   $('#song-end').showModal();
-  if(record||best||dailyReward){scene.celebrate('flow');audio.cue('milestone');}
+  if(record||best||dailyReward){stage().celebrate('flow');audio.cue('milestone');}
 }
 // The result comes first: the boons open once the card closes, and the next song waits for the picks.
 function leaveSongEnd(next){$('#song-end').close();offerBoons();const boons=$('#boon-dialog');if(boons.open)boons.addEventListener('close',next,{once:true});else next();}
@@ -287,7 +312,7 @@ function purchaseAllowed(fresh=false){const now=performance.now();if(now<buyLock
 function welcomeStudents(count,before,from){
   const after=sessionPayout(state);if(after>before)flashIncome(before,after);
   spend(from);setShop(false);showMoment(count>1?'LES ÉLÈVES ARRIVENT':'TON PREMIER ÉLÈVE','+'+count+' ÉLÈVE'+(count>1?'S':''),count>1?'Ils paient leur cours à chaque fin de morceau.':'Il paie son cours à chaque fin de morceau.','flow');audio.cue('milestone');
-  pulse($('.wallet'),'spent');scene.celebrate('purchase');award();updateUI();save();
+  pulse($('.wallet'),'spent');stage().celebrate('purchase');award();updateUI();save();
 }
 function recruitGain(){const copy=structuredClone(state);copy.coins=Infinity;recruit(copy);return sessionPayout(copy)-sessionPayout(state);}
 // The goal card (menu, desktop) and the arena slot (phone) show the same thing: coins missing for the first students,
@@ -343,7 +368,7 @@ $('#venue-items').addEventListener('click',event=>{
   if(item.students&&!hadStudents&&state.venue<=2){welcomeStudents(item.students,before,button);return;}
   const after=sessionPayout(state);if(after>before)flashIncome(before,after);spend(button);
   toast('Installé · '+item.name+(item.students?' · +'+item.students+' élève'+(item.students>1?'s':''):''));audio.cue('purchase');
-  scene.celebrate('purchase');award();updateUI();save();
+  stage().celebrate('purchase');award();updateUI();save();
 });
 $('#venue-expand').addEventListener('click',()=>{
   if(!(canExpand(state)||canJump(state)||canChallenge(state))||!purchaseAllowed())return;
@@ -357,7 +382,7 @@ $('#venue-expand').addEventListener('click',()=>{
     setShop(false);// on phones the panel would hide the new room and its message
     void story.play('dojo-'+state.venue).then(()=>showMoment('NOUVEAU DOJO',venueOf(state).name.toUpperCase(),unlocking?'Frappe auto débloquée. Équipe la salle pour attirer des élèves.':'Il est vide : équipe-le pour attirer des élèves.','flow'));
   }
-  spend($('#venue-expand'));scene.celebrate('flow');audio.cue('milestone');award();updateUI();save();
+  spend($('#venue-expand'));stage().celebrate('flow');audio.cue('milestone');award();updateUI();save();
 });
 // Seal shop buttons are built once; updateUI only refreshes their text and state.
 $('#perk-list').append(...Object.entries(PERKS).map(([id,p])=>{
@@ -367,7 +392,7 @@ $('#perk-list').append(...Object.entries(PERKS).map(([id,p])=>{
 }));
 $('#perk-list').addEventListener('click',event=>{
   const id=event.target.closest('[data-perk]')?.dataset.perk;if(!id||!buyPerk(state,id))return;
-  spend(event.target.closest('[data-perk]'));save();updateUI();toast('Acquis pour toujours · '+PERKS[id].label);scene.celebrate('purchase');audio.cue('milestone');
+  spend(event.target.closest('[data-perk]'));save();updateUI();toast('Acquis pour toujours · '+PERKS[id].label);stage().celebrate('purchase');audio.cue('milestone');
 });
 function renderPerks(){
   $('#perk-seals').textContent=format(sealsAvailable(state));
@@ -380,7 +405,7 @@ function renderPerks(){
 $('#boon-dialog').addEventListener('cancel',event=>event.preventDefault());// a pick is required, Esc does not skip it
 $('#boon-choices').addEventListener('click',event=>{
   const id=event.target.closest('[data-boon]')?.dataset.boon;if(!id||!applyBoon(state,id))return;
-  state.pendingBoons=Math.max(0,state.pendingBoons-1);award();save();toast('Don accordé · '+BOONS[id].label);scene.celebrate('flow');audio.cue('milestone');
+  state.pendingBoons=Math.max(0,state.pendingBoons-1);award();save();toast('Don accordé · '+BOONS[id].label);stage().celebrate('flow');audio.cue('milestone');
   if(state.pendingBoons){drawBoons();$('#boon-choices .boon-choice').focus();}else $('#boon-dialog').close();
 });
 function today(){return new Date().toLocaleDateString('en-CA');}// local YYYY-MM-DD
@@ -426,7 +451,7 @@ function updateUI(){
   const count=students(state);
   $('#school-count').textContent=count;$('#school-count-label').textContent=count>1?'élèves':'élève';
   $('#school-title').textContent=venueOf(state).name.toUpperCase();$('#hero-venue').textContent='Niveau '+state.venue+' · '+venueOf(state).name+(count?' · '+count+' élève'+(count>1?'s':''):'');renderVenue();
-  renderGoal();renderFoe();
+  renderGoal();renderFoe();renderWeapon();
   document.body.classList.toggle('flowing',boost);document.body.classList.toggle('flow-ready',flow.armed);
   const charge=flow.active?flow.remaining/32*100:flow.charge;
   $('#flow-fill').style.width=charge+'%';$('.flow-track').setAttribute('aria-valuenow',Math.floor(charge));
@@ -485,7 +510,7 @@ function award(){
 }
 function showTrophy(){
   if(!trophyQueue.length||!$('#trophy-popup').hidden||$$('dialog[open]').length)return;
-  const trophy=trophyQueue.shift();$('#trophy-name').textContent=trophy.name;$('#trophy-detail').textContent=trophy.text;$('#trophy-reward').textContent='+'+coinGain.format(trophy.reward)+' pièces';$('#trophy-popup').hidden=false;burstFrom($('#trophy-popup'),{color:'#ffcc3c',count:16,dist:90});scene.celebrate('trophy');audio.cue('milestone');trophyTimer=setTimeout(closeTrophy,5500);
+  const trophy=trophyQueue.shift();$('#trophy-name').textContent=trophy.name;$('#trophy-detail').textContent=trophy.text;$('#trophy-reward').textContent='+'+coinGain.format(trophy.reward)+' pièces';$('#trophy-popup').hidden=false;burstFrom($('#trophy-popup'),{color:'#ffcc3c',count:16,dist:90});stage().celebrate('trophy');audio.cue('milestone');trophyTimer=setTimeout(closeTrophy,5500);
 }
 function closeTrophy(){clearTimeout(trophyTimer);$('#trophy-popup').hidden=true;showTrophy();}
 $('#close-trophy').addEventListener('click',closeTrophy);
@@ -495,12 +520,12 @@ function dealDamage(amount,finisher=false){
   if(finisher){addCoins(state,bagReward);audio.cue('flow');buzz([30,40,60,40]);}
   // The school can break several bags per second late in a run: the loud part (sound, big number, buzz) plays at most 4 times a second.
   const breakTime=performance.now(),loud=breakTime-lastBreakAt>250;if(loud)lastBreakAt=breakTime;
-  pulse($('.wallet'),'rewarding');scene.celebrate('victory',breakTime,loud?'+'+format(state.totalCoins-coinsBefore)+' ◈':'');
+  pulse($('.wallet'),'rewarding');stage().celebrate('victory',breakTime,loud?'+'+format(state.totalCoins-coinsBefore)+' ◈':'');
   if(loud){audio.bagBreak();buzz([20,30,40]);burstFrom($('.wallet'),{coin:true,count:6,dist:50,up:true});scene.ejectBag(breakTime,{reinforced:wasBoss,finisher});}
   if(state.bosses>before){state.pendingBoons++;showMoment('ÉPREUVE ACCOMPLIE','LE SAC CÈDE.',audio.playing?'Un don t’attend à la fin du morceau.':'Choisis un don pour ton dojo.','boss');audio.cue('boss');if(!audio.playing)offerBoons();}
   else if(state.stage%5===0)showMoment('ÉPREUVE · SÉRIE '+state.stage,'SAC RENFORCÉ','Une résistance supérieure. Une récompense ×4.','boss');
   const unlocked=Object.values(FORMS).filter(form=>form.stage>previousStage && form.stage<=state.highestStage);
-  if(unlocked.length){showMoment('NOUVELLE TECHNIQUE',unlocked.map(form=>form.label).join(' + ').toUpperCase(),'Nova l’ajoute à ses enchaînements.','flow');scene.celebrate('flow');audio.cue('milestone');}
+  if(unlocked.length){showMoment('NOUVELLE TECHNIQUE',unlocked.map(form=>form.label).join(' + ').toUpperCase(),'Nova l’ajoute à ses enchaînements.','flow');stage().celebrate('flow');audio.cue('milestone');}
   $('#accessible-feedback').textContent='Sac brisé ! Série '+state.stage+'. '+format(state.coins)+' pièces.';
   award();save();return count;
 }
@@ -520,7 +545,7 @@ function tickHold(clock,now){
   }
   if(!holding||clock<holding.end)return;
   const auto=holding.auto;holding=null;combo++;if(!auto){state.bestCombo=Math.max(combo,state.bestCombo);song.combo=Math.max(song.combo,combo);buzz([15,20,30]);}
-  addCoins(state,.03);flow.hit('perfect',.5);scene.celebrate('purchase',now,'+0,03 ◈');audio.holdTick(true);
+  addCoins(state,.03);flow.hit('perfect',.5);stage().celebrate('purchase',now,'+0,03 ◈');audio.holdTick(true);
   feedback('TENUE PARFAITE','+1 COMBO · +0,03 PIÈCE','perfect');award();
 }
 // Letting go early only ends the burst: no penalty, the combo is kept. The last 120 ms count as a full hold.
@@ -585,7 +610,7 @@ async function act(inputTimestamp=performance.now(),automaticEvent=null){
     feedback(graceKill?'COUP DE GRÂCE !':hit.critical?'CRITIQUE':automated?'AUTO':free?'IMPACT':judgment.grade==='perfect'?'PARFAIT'+(perfectRun>1?' ×'+perfectRun:''):'BIEN',graceKill?'PRIME DU SAC ×2 · SÉRIE '+state.stage:count?'SAC BRISÉ · SÉRIE '+state.stage:(FORMS[move]?.label||STYLE_MOVES[move]||TECHNIQUES[technique].label).toUpperCase()+' · +'+coinGain.format(coinsEarned)+' PIÈCE'+(coinsEarned<2?'':'S'),hit.critical?'critical':judgment.grade);
     audio.hit(judgment.grade,hit.critical,combo,{weight:MOVES[move]?.weight,energy});if(!automated)buzz(hit.critical?30:10);
     if(judgment.event?.hold&&!free&&audio.playing){holding={index:judgment.event.index,end:judgment.event.time+judgment.event.hold,nextTick:judgment.event.time+.18,auto:automated,source:null,ticks:0};}pulse($('.combo-badge'),'bump');pulse($('#strike-button'),'impact');award();
-    if(!free&&!automated&&[8,16,32,64,128].includes(combo)){showMoment('ENCHAÎNEMENT SANS RUPTURE','COMBO ×'+combo,combo>=32?'LE DOJO SUIT TON FLOW.':'CHAQUE COUP TROUVE SA PLACE.','flow');audio.cue('milestone');scene.celebrate('flow');}
+    if(!free&&!automated&&[8,16,32,64,128].includes(combo)){showMoment('ENCHAÎNEMENT SANS RUPTURE','COMBO ×'+combo,combo>=32?'LE DOJO SUIT TON FLOW.':'CHAQUE COUP TROUVE SA PLACE.','flow');audio.cue('milestone');stage().celebrate('flow');}
   }
   $('#timing-text').textContent=automated?'FRAPPE AUTO · SYNCHRO':free?'FRAPPE LIBRE':(judgment.grade==='perfect'?'PARFAIT':judgment.error<0?'UN PEU TÔT':'UN PEU TARD')+' · '+Math.round(Math.abs(judgment.error))+' MS';
   updateUI();
@@ -640,12 +665,12 @@ $('#goal-card').addEventListener('click',goalAction);$('#recruit-slot').addEvent
 $$('.upgrade').forEach(button=>button.addEventListener('click',()=>{
   const key=button.dataset.upgrade;
   if(state.coins<upgradeCost(state,key)||!purchaseAllowed()||!buyUpgrade(state,key))return;
-  pulse(button,'bought');spend(button);scene.celebrate('purchase');audio.cue('purchase');
+  pulse(button,'bought');spend(button);stage().celebrate('purchase');audio.cue('purchase');
   award();updateUI();save();
 }));
 $('#prepare-prestige').addEventListener('click',()=>{audio.pause();const gain=prestigeGain(state);if(gain<1)return;$('#legacy-preview').textContent='Tu recevras '+gain+' sceau'+(gain>1?'x':'')+', pour une puissance permanente totale de +'+format((state.seals+gain)*20)+' %. Poings ardents niveau 1 seront offerts.';$('#legacy-confirm').showModal();});
 $('#confirm-prestige').addEventListener('click',()=>{
-  const gain=prestige(state);if(!gain)return;flow.reset();resolved.clear();lastActionSongTime=-1;resetCombo();$('#legacy-confirm').close();showMoment('TRANSMISSION','UNE NOUVELLE ÉCOLE.','+'+gain+' sceaux · La légende continue.','flow');scene.celebrate('flow');audio.cue('prestige');award();selectShopTab('school');updateUI();save();
+  const gain=prestige(state);if(!gain)return;flow.reset();resolved.clear();lastActionSongTime=-1;resetCombo();$('#legacy-confirm').close();showMoment('TRANSMISSION','UNE NOUVELLE ÉCOLE.','+'+gain+' sceaux · La légende continue.','flow');stage().celebrate('flow');audio.cue('prestige');award();selectShopTab('school');updateUI();save();
 });
 
 $$('[data-dialog]').forEach(button => button.addEventListener('click', () => {
@@ -792,7 +817,7 @@ const deviceCalibration=new DeviceCalibration(audio,offset=>{
 });
 $('#sfx').checked=settings.sfx;$('#intense-effects').checked=settings.intense;
 $('#sfx').addEventListener('change',event=>{settings.sfx=event.target.checked;audio.sfx=settings.sfx;save();});
-$('#intense-effects').addEventListener('change',event=>{settings.intense=event.target.checked;scene.intense=settings.intense;document.body.classList.toggle('calm-fx',!settings.intense);save();});
+$('#intense-effects').addEventListener('change',event=>{settings.intense=event.target.checked;scene.intense=menuScene.intense=settings.intense;document.body.classList.toggle('calm-fx',!settings.intense);save();});
 $$('[data-volume]').forEach(input=>input.addEventListener('input',()=>{const value=Number(input.value);if(input.dataset.volume==='music'){settings.volume=value;audio.setVolume(value/100);}else{settings.sfxVolume=value;audio.setSfxVolume(value/100);}syncMixer();save();}));
 $('#menu-metronome').addEventListener('change',event=>{settings.metronome=event.target.checked;audio.metronome=settings.metronome;$('#metronome').checked=settings.metronome;save();});
 $('#latency').addEventListener('input', event => {
@@ -905,6 +930,7 @@ function songEnergy(clock){
   for(let i=Math.max(0,centre-radius);i<Math.min(wave.length,centre+radius);i++){loud+=wave[i];count++;}
   return .4*notes+.6*Math.min(1,count?loud/count/.7:0);
 }
+const menuCanvas=$('#menu-canvas'),MENU_MOVES=['punch','cross','hook','punch','uppercut','kick','cross','roundhouse'];let menuHitAt=0,menuMove=0;
 function frame(now){
   lastFrame=now;
   if(!document.hidden)viewpoint.update(now,scene.motion&&settings.intense);
@@ -926,7 +952,13 @@ function frame(now){
     const next=!sessionMenuOpen&&audio.playing&&(settings.rhythmMode==='tempo'||autoEnabled)?comingNote(clock):null;
     const preparation=next?(next.time>=clock?Math.max(0,1-(next.time-clock)/.19):Math.max(0,1+(next.time-clock)/.12)):0;
     energy+=((audio.playing?songEnergy(clock):.35)-energy)*(1-Math.exp(-(now-lastEnergyAt)/500));lastEnergyAt=now;
-    scene.render(now,{depth:!sessionMenuOpen,viewpoint,energy,venueArt:venueOf(state).art,venue:state.venue,combo,upcomingMove:next?learnedMove(techniqueFor(next.index,armedTechnique),combo+1,state.highestStage,next.index):'punch',arenaVisible:!sessionMenuOpen,lit:state.dojoLit,playing:audio.playing,beatPhase:distance,preparation,dance:danceEnabled&&audio.playing&&!sessionMenuOpen,musicalBeat:beatPosition(audio.conductor?.beats,time,audio.bpm,audio.offset),flow:boost,tier:dojoTier(state),boss:rival(state.stage).boss});
+    const musicalBeat=beatPosition(audio.conductor?.beats,time,audio.bpm,audio.offset),venueArt=venueOf(state).art,tier=dojoTier(state);
+    if(!sessionMenuOpen)scene.render(now,{energy,venueArt,venue:state.venue,combo,upcomingMove:next?learnedMove(techniqueFor(next.index,armedTechnique),combo+1,state.highestStage,next.index):'punch',lit:state.dojoLit,playing:audio.playing,beatPhase:distance,preparation,dance:danceEnabled&&audio.playing,musicalBeat,flow:boost,tier,boss:rival(state.stage).boss});
+    else if(menuCanvas.getBoundingClientRect().bottom>0){
+      // Menu key art: Nova shadow-boxes on her own, on the beat while a song is previewed.
+      if(now>=menuHitAt){if(menuHitAt)menuScene.hit({move:MENU_MOVES[menuMove++%MENU_MOVES.length],now,grade:'good',combo:4,interval:.6});menuHitAt=now+(audio.playing?120000/audio.bpm:2400);}
+      menuScene.render(now,{drift:true,energy,venueArt,venue:state.venue,upcomingMove:MENU_MOVES[menuMove%MENU_MOVES.length],lit:state.dojoLit,playing:audio.playing,beatPhase:distance,preparation:Math.max(0,1-(menuHitAt-now)/190),dance:audio.playing,musicalBeat,tier});
+    }
     if(now-lastPaint>=100){updateUI();lastPaint=now;}
   }
   requestAnimationFrame(frame);
@@ -934,7 +966,7 @@ function frame(now){
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){state.savedAt=Date.now();try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch{}hiddenAt=Date.now();audio.pause();}
-  else{lastFrame=performance.now();hiddenAt=0;updateUI();}
+  else{lastFrame=performance.now();hiddenAt=0;updateUI();if(!sessionMenuOpen&&audio.position>0)pauseGame();}
 });
 window.addEventListener('pagehide',()=>{if(!document.hidden){state.savedAt=Date.now();try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch{}}});
 const fitHeight=()=>document.documentElement.style.setProperty('--app-h',innerHeight+'px');addEventListener('resize',fitHeight);fitHeight();

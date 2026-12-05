@@ -10,6 +10,7 @@ export const TRACKS = {
   after: { title: 'After Hours', genre: 'DOWNTEMPO', bpm: 90 }
 };
 for(const track of Object.values(TRACKS))track.duration=120;
+const WEAPON_BITE={gloves:[.6,'lowpass',650,.1],nunchaku:[.5,'highpass',5200,.03],staff:[.55,'bandpass',1250,.06],bokken:[.5,'bandpass',1900,.045]};
 export class Soundtrack {
   constructor(onEnd) {
     this.onEnd = onEnd;
@@ -21,7 +22,7 @@ export class Soundtrack {
     this.volume = 0.65;
     this.metronome = false;
     this.sfx = true;
-    this.impactStyle='leather';this.sfxVolume=.8;this.impactVariant=0;this.voices=new Set();
+    this.impactStyle='leather';this.weapon='fists';this.sfxVolume=.8;this.impactVariant=0;this.voices=new Set();
     this.buffer = null;
     this.detectedBeatMap=null;
     this.detectedBaseOffset=0;
@@ -218,6 +219,8 @@ export class Soundtrack {
     source.connect(out);source.onended=()=>{source.disconnect();boost.disconnect();this.voices.delete(source);};this.voices.add(source);source.start();
     // Slap in the 2-5 kHz range: the part of a hit that no song's kick or bass masks, so it cuts through.
     this.crack(now,(perfect?.55:.35)*level,'bandpass',perfect?3600:2800,.035);
+    // Each weapon adds its own bite: padded thud, chain crack, wood knock, oak edge.
+    const bite=WEAPON_BITE[this.weapon];if(bite)this.crack(now,bite[0]*level,bite[1],bite[2],bite[3]);
     // Kick-like thump under every hit, heavier with the combo.
     const thump=this.tone(now,(critical?110:150)*(1.15-.2*weight),critical?.32:.18,'sine',(critical?.65:.38)*(1+tier*.2)*level*(.8+.25*weight),this.effectsGain);thump.frequency.exponentialRampToValueAtTime(40,now+(critical?.26:.13));
     // Duck the music for a split second so the hit owns that instant, then let it swell back.
